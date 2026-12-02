@@ -111,6 +111,38 @@ RSpec.describe "DATA-03 catalog check canary" do
     expect { catalog.check! }.not_to raise_error
   end
 
+  # PostgreSQL stores a boolean reloption exactly as written, so every
+  # spelling it accepts must pass. Each form gets its own case.
+  %w[on 1 yes].each do |spelling|
+    it "accepts a view declared WITH (security_invoker = #{spelling})" do
+      create_security_invoker_view("security_invoker = #{spelling}")
+
+      expect { catalog.check! }.not_to raise_error
+    end
+  end
+
+  it "accepts a view declared with the bare security_invoker option" do
+    create_security_invoker_view("security_invoker")
+
+    expect { catalog.check! }.not_to raise_error
+  end
+
+  it "accepts a view changed with ALTER VIEW SET (security_invoker = on)" do
+    create_altered_security_invoker_view
+
+    expect { catalog.check! }.not_to raise_error
+  end
+
+  %w[false off].each do |spelling|
+    it "reports a view declared WITH (security_invoker = #{spelling})" do
+      create_security_invoker_view("security_invoker = #{spelling}")
+
+      expect(catalog.violations).to include(
+        a_string_including("public.data03_security_invoker_view is not security_invoker")
+      )
+    end
+  end
+
   it "reports a materialized view that reads a tenant-owned table directly and through a view" do
     create_unsafe_materialized_views
 
@@ -190,6 +222,23 @@ RSpec.describe "DATA-03 catalog check canary" do
       CREATE VIEW data03_safe_view WITH (security_invoker = true) AS
         SELECT * FROM data03_safe_view_probe
     SQL
+  end
+
+  def create_security_invoker_view(option)
+    create_tenant_table(:data03_security_invoker_probe)
+    migrator.execute(<<~SQL)
+      CREATE VIEW data03_security_invoker_view WITH (#{option}) AS
+        SELECT * FROM data03_security_invoker_probe
+    SQL
+  end
+
+  def create_altered_security_invoker_view
+    create_tenant_table(:data03_security_invoker_probe)
+    migrator.execute(<<~SQL)
+      CREATE VIEW data03_security_invoker_view AS
+        SELECT * FROM data03_security_invoker_probe
+    SQL
+    migrator.execute("ALTER VIEW data03_security_invoker_view SET (security_invoker = on)")
   end
 
   # The materialized views cannot carry RLS or security_invoker, so both

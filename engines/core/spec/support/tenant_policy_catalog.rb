@@ -20,8 +20,11 @@ class TenantPolicyCatalog
   # - 'p' partitioned table.
   #
   # Checked as a relation:
-  # - 'v' view: it must run with the caller's rights (security_invoker)
-  #   unless it reads no tenant-owned table.
+  # - 'v' view: it must run with the caller's rights (security_invoker
+  #   true) unless it reads no tenant-owned table. Every spelling
+  #   PostgreSQL accepts, such as on, 1, yes or the bare option, in
+  #   CREATE VIEW or ALTER VIEW, is read as the boolean PostgreSQL parsed,
+  #   never as stored option text.
   # - 'm' materialized view: PostgreSQL lets it carry neither row-level
   #   security nor security_invoker, so it always fails when it reads a
   #   tenant-owned table.
@@ -201,10 +204,13 @@ class TenantPolicyCatalog
     SQL
   end
 
-  # A view or materialized view without security_invoker runs as its
-  # owner, so any tenant-owned table it reaches, directly or through
-  # another relation, is readable across tenants when that owner has
-  # BYPASSRLS. A materialized view stores the rows it read.
+  # A view or materialized view whose security_invoker option is false,
+  # or that has no such option, runs as its owner, so any tenant-owned
+  # table it reaches, directly or through another relation, is readable
+  # across tenants when that owner has BYPASSRLS. A materialized view
+  # stores the rows it read. The option value is split from its name by
+  # pg_options_to_table and cast with PostgreSQL's boolean input, so every
+  # accepted spelling, including one set by ALTER VIEW, reads the same.
   def relation_rows
     connection.select_all(<<~SQL).to_a
       WITH RECURSIVE relation_references(relation_oid, referenced_oid) AS (
@@ -225,7 +231,14 @@ class TenantPolicyCatalog
       )
       SELECT catalog_relation.relname,
              catalog_relation.relkind,
-             coalesce('security_invoker=true' = ANY(catalog_relation.reloptions), false) AS security_invoker,
+             coalesce(
+               (
+                 SELECT option.option_value::boolean
+                 FROM pg_options_to_table(catalog_relation.reloptions) option
+                 WHERE option.option_name = 'security_invoker'
+               ),
+               false
+             ) AS security_invoker,
              EXISTS (
                SELECT 1
                FROM relation_references
