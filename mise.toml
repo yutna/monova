@@ -1,3 +1,6 @@
 [tools]
 ruby = "4.0.10"
 node = "26.13.1"
+# lead_guard reads Bash commands through shfmt's JSON syntax tree instead of
+# a hand-written parser, so it is pinned like every other tool (protocol §10).
+shfmt = "3.15.0"

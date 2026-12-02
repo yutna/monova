@@ -48,10 +48,12 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # OPS-01 pin files. The check exits 1 when any of them differs.
+          # OPS-01 pin files, plus the lead_guard hook and its canary. A change
+          # to a pin file or to either of those must prove the container still
+          # works, or a hook that cannot find its parser breaks adopters.
           if git diff --quiet "${BASE_SHA}" "${GITHUB_SHA}" -- \
             mise.toml Gemfile.lock package-lock.json .devcontainer Dockerfile \
-            .github/workflows/ci.yml; then
+            .github/workflows/ci.yml .claude/hooks script/ci/lead_guard_canary; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -79,6 +81,11 @@ jobs:
 
       - name: Start the Dev Container
         run: docker compose -f .devcontainer/compose.yaml up --detach
+
+      # The image installs shfmt from mise.toml; prove it is on the container's
+      # PATH, because lead_guard runs inside it (OPS-01).
+      - name: Confirm shfmt in the Dev Container
+        run: docker compose -f .devcontainer/compose.yaml exec -T app shfmt --version
 
       # The image installs the toolchains from mise.toml; the Dev Container's
       # postCreateCommand installs the gems and prepares the databases, so the
@@ -225,6 +232,16 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
+
+      # lead_guard parses Bash through shfmt, so install the pinned shfmt before
+      # the canary runs (protocol §10).
+      - name: Set up shfmt
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: shfmt
+
+      - name: Show shfmt version
+        run: shfmt --version
 
       - name: Lead guard canary
         run: script/ci/lead_guard_canary
