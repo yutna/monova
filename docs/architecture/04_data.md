@@ -116,9 +116,22 @@ Every database role and what it may do:
   `TenantOwned` concern, which marks `tenant_id` read-only and declares
   no `default_scope`: row-level security filters rows, and policies
   narrow them further (AUTH-08).
+- A tenant-owned table carries no policy besides AUTH-09's, except the
+  one authentication lookup policy of AUTH-07.
+- A view that reads a tenant-owned table, directly or through another
+  view, sets `security_invoker` to true. A view runs as its owner,
+  `acme_migrator`, which has `BYPASSRLS`, so without it the view shows
+  every tenant's rows. Any spelling PostgreSQL accepts as true is fine,
+  such as `on`, `1` or the bare option, in `CREATE VIEW` or
+  `ALTER VIEW ... SET`.
+- A materialized view never reads a tenant-owned table, not even
+  through a `security_invoker` view: it stores every tenant's rows, and
+  a refresh runs as its owner.
 - A kernel spec reads the catalog and fails when a table with
-  `tenant_id` lacks a forced policy, or a table without it is not a
-  global table or a Rails internal table (`10_testing.md`).
+  `tenant_id` lacks the forced policy or carries another policy, a
+  table without it is not a global table or a Rails internal table, or
+  a view or materialized view breaks the two bullets above
+  (`10_testing.md`).
 
 ### DATA-04 — The schema is kept as structure.sql (MUST · ADR-04)
 
