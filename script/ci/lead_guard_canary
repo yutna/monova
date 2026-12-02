@@ -134,8 +134,10 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
     cases = [
       # v0.9.0 gate 2 input classes (issue #213): each case is a command the
       # syntax-tree hook once blocked, or one it once let through.
-      bash("commit a quoted heredoc whose body holds one double quote",
+      bash("commit a quoted heredoc whose body holds a pair of double quotes",
            %(git commit -m "$(cat <<'EOF'\nCriterion 2: he said "done"\nEOF\n)"), 0),
+      bash("commit a quoted heredoc whose body holds one double quote",
+           %(git commit -m "$(cat <<'EOF'\nCriterion 2: a 5" screen\nEOF\n)"), 0),
       bash("commit a quoted heredoc whose body holds an apostrophe",
            %(git commit -m "$(cat <<'EOF'\nCriterion 2: it's done\nEOF\n)"), 0),
       bash("commit a quoted heredoc whose body holds an arrow to an implementation path",
