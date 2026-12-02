@@ -174,9 +174,14 @@ hands each Bash command to `.claude/hooks/lead_guard_shell.py`, which
 tokenises it with Python's `shlex` in POSIX mode with punctuation
 characters. Redirect targets and write commands come from the tokens;
 quoted strings and heredoc bodies are data. A script given to a shell
-(`sh -c`, `eval`, a heredoc fed to a shell) is parsed too, so the guard
-stays as strict for real writes. When the parser cannot run or cannot
-read the command (python3 missing, an unclosed quote), the hook blocks.
+(`sh -c`, `eval`, a heredoc fed to a shell) is parsed too, so real
+writes stay blocked. One gap is accepted as S3: a command inside a
+double-quoted `$(...)` or backticks is data. The old matcher caught
+some of those, but re-parsing quoted words would block Markdown bodies
+again, and only a command built on purpose writes from a quoted
+substitution (protocol §7, tooling threat model). When the parser
+cannot run or cannot read the command (python3 missing, an unclosed
+quote), the hook blocks.
 `shlex` knows neither heredocs nor a comment that starts mid-line, so a
 thin layer on top handles them, using the source span of each token.
 
