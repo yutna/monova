@@ -112,28 +112,38 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   check, strong_migrations with its canary, and the migration replay
   check. Its second gate passed on `main` at `7e22c3e` (comment on
   #181).
-- v0.9.0 is planned (8 issues); its scope froze when #191 merged.
-  Done: #184 (the tenancy helper's tenant tracking redesigned from
-  AUTH-12, #191), #185 (the rollback check compares the schema before
-  and after, #193), #186 (the DATA-03 check covers every policy and
-  view, #195), #187 (core's columns classified, DATA-11, #198) and #189
-  (the enforcement matrix and handoff, #192). Open: #188 (global users;
-  with the implementer, draft pull request #199) and #190
-  (memberships).
-- `12_enforcement.md` marks DATA-03 `kernel` and DATA-04 and DATA-05
-  `enforced`.
+- v0.9.0's eight planned issues are closed: #184 (the tenancy helper's
+  tenant tracking redesigned from AUTH-12, #191), #185 (the rollback
+  check compares the schema before and after, #193), #186 (the DATA-03
+  check covers every policy and view, #195), #187 (core's columns
+  classified, DATA-11, #198), #188 (global users, #199), #189 (the
+  enforcement matrix and handoff, #192) and #190 (memberships, #201).
+- The first v0.9.0 gate failed on `main` at `bb1898b` (comment on
+  #190). Its blocking findings: #197 (S1, the DATA-03 check missed
+  materialized views; rebuilt from the rule, #206), #202 (S2,
+  `lead_guard` reads parsed shell words, #207) and #203 (S2, the
+  `lead_guard` canary's quoted-text and heredoc cases plus python3 in
+  the Dev Container; open, with the implementer as pull request #208).
+- The same gate comment lists three S3 findings and six notes as inputs
+  to v0.10.0: the replay check's misleading error without `pg_dump` 18,
+  the membership migration reading the `ROLES` constant, and the stale
+  DATA-03 and DATA-11 rows in `12_enforcement.md`. One note binds a
+  future issue: the sign-in endpoint must handle a non-string email
+  (`User.email_digest` raises on it).
+- Dependabot: #205 merged into v0.9.0; #204 closed as superseded.
 - The loop driver is installed as the `monova-loop` systemd user timer
   (from 2026-11-26); see my-notes
   `manuals/asus-nuc-server/13-monova-loop.md`.
 
 ## Next steps
 
-1. Finish the v0.9.0 implementer issues in order: #188, then #190,
-   honouring each issue's `Depends on`.
-2. Gate v0.9.0 when every issue is closed, then bump `VERSION` and
-   close the milestone.
-3. Plan v0.10.0 from the specification once v0.9.0 has no open
-   planning work; never plan further ahead.
+1. Review pull request #208 (#203) when the implementer exits, and
+   merge it once approved and green.
+2. Run the v0.9.0 gate again with a fresh subagent once every issue is
+   closed; when it passes, bump `VERSION` through an implementer pull
+   request and close the milestone.
+3. Plan v0.10.0 from the specification and the first v0.9.0 gate's S3
+   findings and notes (comment on #190); never plan further ahead.
 
 ## After the major release
 
