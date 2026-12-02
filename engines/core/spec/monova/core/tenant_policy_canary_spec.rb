@@ -111,6 +111,18 @@ RSpec.describe "DATA-03 catalog check canary" do
     expect { catalog.check! }.not_to raise_error
   end
 
+  it "reports a materialized view that reads a tenant-owned table directly and through a view" do
+    create_unsafe_materialized_views
+
+    expect_unsafe_materialized_views_reported
+  end
+
+  it "accepts a materialized view over a global table" do
+    create_global_materialized_view
+
+    expect { catalog.check! }.not_to raise_error
+  end
+
   def connection_config
     ActiveRecord::Base.connection_db_config.configuration_hash.merge(
       username: "monova_migrator",
@@ -177,6 +189,42 @@ RSpec.describe "DATA-03 catalog check canary" do
     migrator.execute(<<~SQL)
       CREATE VIEW data03_safe_view WITH (security_invoker = true) AS
         SELECT * FROM data03_safe_view_probe
+    SQL
+  end
+
+  # The materialized views cannot carry RLS or security_invoker, so both
+  # store every tenant's rows. The bridge view runs with the caller's
+  # rights, proving the second materialized view is caught through the
+  # view rather than because the view itself is unsafe.
+  def create_unsafe_materialized_views
+    create_tenant_table(:data03_materialized_probe)
+    migrator.execute(<<~SQL)
+      CREATE MATERIALIZED VIEW data03_materialized_direct AS
+        SELECT * FROM data03_materialized_probe
+    SQL
+    migrator.execute(<<~SQL)
+      CREATE VIEW data03_materialized_bridge WITH (security_invoker = true) AS
+        SELECT * FROM data03_materialized_probe
+    SQL
+    migrator.execute(<<~SQL)
+      CREATE MATERIALIZED VIEW data03_materialized_nested AS
+        SELECT * FROM data03_materialized_bridge
+    SQL
+  end
+
+  def expect_unsafe_materialized_views_reported
+    expect(catalog.violations).to include(
+      a_string_including("public.data03_materialized_direct is a materialized view"),
+      a_string_including("public.data03_materialized_nested is a materialized view")
+    )
+    expect { catalog.check! }
+      .to raise_error(TenantPolicyCatalog::Violation, /data03_materialized_nested/)
+  end
+
+  def create_global_materialized_view
+    migrator.execute(<<~SQL)
+      CREATE MATERIALIZED VIEW data03_global_materialized AS
+        SELECT id FROM core_tenants
     SQL
   end
 
