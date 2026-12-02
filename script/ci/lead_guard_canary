@@ -115,7 +115,52 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
     worktree = File.join(worktrees, "feat-1")
     worktree_env = { "MONOVA_WORKTREES" => worktrees }
 
+    # The checkout case needs a branch every clone has, including a shallow
+    # one. GIT_DIR points the hook's own git lookups at this throwaway
+    # repository, and the working directory stays the project.
+    branch_repo = File.join(outside, "branches")
+    FileUtils.mkdir_p(branch_repo)
+    system("git", "-C", branch_repo, "init", "--quiet", exception: true)
+    system("git", "-C", branch_repo,
+           "-c", "user.name=lead_guard_canary",
+           "-c", "user.email=canary@example.invalid",
+           "-c", "commit.gpgsign=false",
+           "commit", "--quiet", "--allow-empty", "-m", "branch for the canary",
+           exception: true)
+    system("git", "-C", branch_repo, "branch", "test/203-lead-guard-canary",
+           exception: true)
+    branch_env = { "GIT_DIR" => File.join(branch_repo, ".git") }
+
     cases = [
+      # v0.9.0 gate 2 input classes (issue #213): each case is a command the
+      # syntax-tree hook once blocked, or one it once let through.
+      bash("commit a quoted heredoc whose body holds one double quote",
+           %(git commit -m "$(cat <<'EOF'\nCriterion 2: he said "done"\nEOF\n)"), 0),
+      bash("commit a quoted heredoc whose body holds an apostrophe",
+           %(git commit -m "$(cat <<'EOF'\nCriterion 2: it's done\nEOF\n)"), 0),
+      bash("commit a quoted heredoc whose body holds an arrow to an implementation path",
+           %(git commit -m "$(cat <<'EOF'\nCriterion 2 -> engines/core/x.rb\nEOF\n)"), 0),
+      bash("grep an install word in a Dockerfile argument",
+           "grep -n install .devcontainer/Dockerfile", 0),
+      bash("grep an rm word in a canary path argument",
+           "grep -n rm script/ci/lead_guard_canary", 0),
+      bash("git log a patch word before an implementation path",
+           "git log -S patch -- bin/setup", 0),
+      bash("find -exec copies a file outside the repository",
+           %(find engines -name '*.rb' -exec cp {} /tmp/x \\;), 0),
+      Case.new(name: "check out a branch whose name starts with an implementation directory",
+               tool: "Bash", input: { "command" => "git checkout test/203-lead-guard-canary" },
+               env: branch_env, expected: 0),
+      bash("pipe a heredoc that writes outside the repository into bash",
+           %(cat <<'EOF' | bash\necho x > /tmp/x\nEOF), 0),
+      bash("find -exec copies a file into an implementation path",
+           %(find . -name '*.rb' -exec cp {} engines/core/x.rb \\;), 2),
+      bash("command substitution redirects into an implementation path",
+           %(echo "$(echo x > engines/core/y.rb)"), 2),
+      bash("pipe a heredoc that writes an implementation path into bash",
+           %(cat <<'EOF' | bash\necho x > engines/core/x.rb\nEOF), 2),
+      bash("feed a heredoc that writes an implementation path to bash",
+           %(bash <<'EOF'\necho x > engines/core/x.rb\nEOF), 2),
       file_tool("Edit an implementation file", "Edit", "app/models/x.rb", 2),
       file_tool("Write a development document", "Write", "docs/development/x.md", 0),
       file_tool("Write an implementation file in a worktree", "Write",
