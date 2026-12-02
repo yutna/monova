@@ -3,9 +3,10 @@
 # control files and docs inside this repository; implementation files belong
 # to the OpenCode implementer (docs/development/protocol.md §3, §10).
 # Exit 2 blocks the tool call and shows the message to the lead.
-# A Bash command is read by lead_guard_shell.py (Python's shlex): quoted
-# strings and heredoc bodies are data, redirects and write commands are
-# taken from the parsed words. When the parser cannot run, the hook blocks.
+# A Bash command is parsed by shfmt (pinned in mise.toml) into its syntax
+# tree, and lead_guard.jq reads redirects, commands in command position and
+# scripts fed to a shell from that tree: quoted text and heredoc bodies are
+# data. When shfmt is missing or cannot parse the command, the hook blocks.
 set -euo pipefail
 
 hooks="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,6 +76,71 @@ impl_word() {
   [ -n "$(repo_path "$w")" ]
 }
 
+# True when a git checkout operand is an implementation path: it names one,
+# and git resolves it neither as a revision nor, as checkout's guess does,
+# as a remote-tracking branch.
+checkout_path() {
+  local dir="$1" word="$2" path="$2"
+  case "$word" in
+    /*) ;;
+    *) [ -n "$dir" ] && path="$dir/$word" ;;
+  esac
+  impl_word "$path" || return 1
+  if git -C "${dir:-.}" rev-parse --verify --quiet --end-of-options "$word^{commit}" >/dev/null 2>&1; then
+    return 1
+  fi
+  [ -z "$(git -C "${dir:-.}" for-each-ref --count=1 --format='%(refname)' "refs/remotes/*/$word" 2>/dev/null)" ]
+}
+
+# Checks one shell script: shfmt prints its syntax tree, and lead_guard.jq
+# prints NUL-separated pairs of a kind and a word with `end` last. No
+# output, or no `end`, means the reader did not run: block. A script that a
+# shell runs (`script`) is checked in turn, a few levels deep at most.
+# shfmt runs from the repository, so mise's shim finds the pin in mise.toml
+# from any working directory; the hook's own directory stays as it is,
+# because relative paths are resolved against it.
+check_script() {
+  local text="$1" depth="$2" tree reason gitdir="" word i n
+  local -a records=()
+  [ "$depth" -le 4 ] || unreadable "shell scripts are nested too deeply"
+  if ! tree="$(cd -- "$root" && printf '%s' "$text" | shfmt -ln bash --to-json 2>/dev/null)"; then
+    reason="$(cd -- "$root" && printf '%s' "$text" | shfmt -ln bash 2>&1 >/dev/null | head -n 1 || true)"
+    unreadable "shfmt: ${reason:-it did not run}"
+  fi
+  mapfile -d '' -t records < <(jq --raw-output0 -f "$hooks/lead_guard.jq" <<<"$tree" 2>/dev/null)
+  n="${#records[@]}"
+  if [ "$n" -lt 2 ] || [ $((n % 2)) -ne 0 ] || [ "${records[n - 2]}" != end ]; then
+    unreadable "the syntax tree reader did not run (lead_guard needs jq 1.7 or later)"
+  fi
+  for ((i = 0; i < n - 2; i += 2)); do
+    word="${records[i + 1]}"
+    case "${records[i]}" in
+      redirect)
+        impl_word "$word" && block "this shell command redirects into an implementation path"
+        ;;
+      write)
+        impl_word "$word" && block "this shell command writes to an implementation path"
+        ;;
+      gitdir)
+        gitdir="$word"
+        ;;
+      revision)
+        checkout_path "$gitdir" "$word" && block "this shell command checks out an implementation path"
+        ;;
+      generator)
+        block "generators and dependency changes are implementation work ($word)"
+        ;;
+      script)
+        check_script "$word" $((depth + 1))
+        ;;
+      *)
+        unreadable "the syntax tree reader printed an unknown record"
+        ;;
+    esac
+  done
+  return 0
+}
+
 case "$tool" in
   Edit | Write | MultiEdit | NotebookEdit)
     file="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$input")"
@@ -86,36 +152,9 @@ case "$tool" in
   Bash)
     cmd="$(jq -r '.tool_input.command // empty' <<<"$input")"
     impl='(^|[[:space:]"'"'"'=/>])(app|engines|config|db|lib|spec|test|bin|script|public|vendor)/|(^|[[:space:]"'"'"'=/>])(Gemfile|Gemfile\.lock|package\.json|package-lock\.json|mise\.toml|Dockerfile|Rakefile|\.rubocop\.yml)([[:space:]"'"'"';|&)]|$)'
-    # The parser prints NUL-separated pairs of a kind and a word, and `end`
-    # last. No output, or no `end`, means it did not run: block.
-    records=()
-    if command -v python3 >/dev/null 2>&1; then
-      mapfile -d '' -t records < <(printf '%s' "$cmd" | python3 -I "$hooks/lead_guard_shell.py" 2>/dev/null)
-    fi
-    n="${#records[@]}"
-    if [ "$n" -lt 2 ] || [ $((n % 2)) -ne 0 ] || [ "${records[n - 2]}" != end ]; then
-      unreadable "the shell parser did not run (lead_guard needs python3 on PATH)"
-    fi
-    for ((i = 0; i < n - 2; i += 2)); do
-      word="${records[i + 1]}"
-      case "${records[i]}" in
-        redirect)
-          impl_word "$word" && block "this shell command redirects into an implementation path"
-          ;;
-        write)
-          impl_word "$word" && block "this shell command writes to an implementation path"
-          ;;
-        generator)
-          block "generators and dependency changes are implementation work ($word)"
-          ;;
-        fallback)
-          unreadable "$word"
-          ;;
-        *)
-          unreadable "the shell parser printed an unknown record"
-          ;;
-      esac
-    done
+    command -v shfmt >/dev/null 2>&1 ||
+      unreadable "shfmt is not on PATH (lead_guard needs the shfmt pinned in mise.toml)"
+    check_script "$cmd" 0
     ;;
 esac
 exit 0

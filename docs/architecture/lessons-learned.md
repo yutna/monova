@@ -189,3 +189,42 @@ thin layer on top handles them, using the source span of each token.
 in every place that runs its canary. Python is on the host and on the
 GitHub runner but not in the Dev Container image, so #203 adds it there
 along with the new canary cases.
+
+## 2026-12-02 — v0.9.0 — #212 (lead_guard reads shfmt's syntax tree)
+
+**What happened.** The second v0.9.0 gate found `lead_guard` wrong in
+both directions, one day after #207 replaced its regular expression
+with `shlex`. It blocked read-only commands: a quoted
+`$(cat <<'EOF' …)` with one `"` in its body, and argument words such as
+`grep -n install …` or a branch named `test/…`. It also let
+`cat <<'EOF' | bash` write an implementation file. Both protocol §7
+rules fired: two gates in a row on one component, and a second
+same-class finding on a hand-written parser.
+
+**Root cause.** `shlex` is a tokenizer, not a shell grammar. It does
+not know that `$(` opens a new quoting context inside double quotes,
+and it has no idea of command position, so the 343-line layer on top
+guessed both. Each guess left the next case open.
+
+**What changed.** The hook now hands each Bash command to shfmt
+(`shfmt -ln bash --to-json`, pinned in `mise.toml` by #210) and reads
+the typed tree with `.claude/hooks/lead_guard.jq`. One generic walk
+(`..`) finds every redirect and every command at any depth, so command
+substitutions, subshells, blocks, functions and unquoted heredoc bodies
+count where they are, while single-quoted text and quoted-delimiter
+heredoc bodies stay strings. A word is a command name only in command
+position or after a fixed list of wrappers (`sudo`, `env`, `xargs`,
+`timeout`, `find -exec` and others). Text fed to a shell (a `-c`
+argument, `eval`, a heredoc, a here-string or a literal piped into it)
+is parsed again. `git checkout` asks git whether its first operand is a
+revision. shfmt runs from the repository, because mise's shim cannot
+find the pin from `/tmp`, where the loop driver starts. If shfmt is
+missing or fails, the hook blocks. The hook needs no python3 now.
+
+**Protocol feedback.** Check a parser's grammar coverage before
+adopting it, not only its availability: `shlex` was already in the
+stack, which made it look cheap, but the class it missed was the class
+under repair. Two v0.10.0 inputs follow: the Dev Container's python3
+and the Dockerfile comment that names it (the implementer's file), and
+writes the hook never listed (interpreter one-liners, `git stash`,
+`reset` and `merge`), which stay a review row in §10.
