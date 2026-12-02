@@ -3,11 +3,38 @@
 # DATA-03: every table in the primary database's public schema is either
 # tenant-owned and carries a forced AUTH-09 policy and no other policy, or
 # one of the two global tables or a Rails internal table. Every view either
-# runs with the caller's rights or reads no tenant-owned table. A kernel
-# spec and its canary read the catalog through this check, so a wrong query
-# path cannot pass by inspecting nothing.
+# runs with the caller's rights or reads no tenant-owned table, and a
+# materialized view never reads one. A kernel spec and its canary read the
+# catalog through this check, so a wrong query path cannot pass by
+# inspecting nothing.
 class TenantPolicyCatalog
   RULE_ID = "DATA-03"
+
+  # Relation discovery reads pg_class and pg_attribute, not pg_tables or
+  # information_schema, so every kind that can expose rows is seen.
+  #
+  # Checked as a table:
+  # - 'r' ordinary table, including a partition of a partitioned table:
+  #   a partition queried directly applies only its own policies, not its
+  #   parent's, so it must carry the forced AUTH-09 policy itself.
+  # - 'p' partitioned table.
+  #
+  # Checked as a relation:
+  # - 'v' view: it must run with the caller's rights (security_invoker)
+  #   unless it reads no tenant-owned table.
+  # - 'm' materialized view: PostgreSQL lets it carry neither row-level
+  #   security nor security_invoker, so it always fails when it reads a
+  #   tenant-owned table.
+  #
+  # Out of reach:
+  # - 'f' foreign table: PostgreSQL supports neither row-level security
+  #   nor security_invoker on a foreign table, so the check has nothing
+  #   to enforce there.
+  #
+  # Indexes, sequences, composite types and TOAST tables hold no rows of
+  # their own and are not discovered.
+  TABLE_RELKINDS = %w[r p].freeze
+  VIEW_RELKINDS = %w[v m].freeze
 
   # The AUTH-09 expression as PostgreSQL renders it in pg_policies for
   # both USING and WITH CHECK.
@@ -34,13 +61,13 @@ class TenantPolicyCatalog
     @schema = schema
   end
 
-  # Returns one message per table or view that breaks DATA-03 and raises
-  # when the schema holds no table at all.
+  # Returns one message per table, view or materialized view that breaks
+  # DATA-03 and raises when the schema holds no table at all.
   def violations
     tables = catalog_rows
     raise EmptyCatalog, "#{RULE_ID}: found no table in schema #{schema.inspect}" if tables.empty?
 
-    table_violations(tables) + view_violations
+    table_violations(tables) + relation_violations
   end
 
   # Raises a Violation whose message names DATA-03, so a spec failure
@@ -58,7 +85,7 @@ class TenantPolicyCatalog
     policies = policies_by_table
 
     rows.flat_map do |row|
-      tablename = row["tablename"]
+      tablename = row["relname"]
       table = "#{schema}.#{tablename}"
 
       if row["has_tenant_id"]
@@ -111,32 +138,37 @@ class TenantPolicyCatalog
     policy["command"] == "SELECT" && policy["applies_to_auth_only"]
   end
 
-  def view_violations
-    view_rows.filter_map do |row|
+  def relation_violations
+    relation_rows.filter_map do |row|
       next if row["security_invoker"]
       next unless row["reads_tenant_table"]
 
-      "#{schema}.#{row["viewname"]} is not security_invoker and reads a tenant-owned table"
+      if row["relkind"] == "m"
+        "#{schema}.#{row["relname"]} is a materialized view that reads a tenant-owned table"
+      else
+        "#{schema}.#{row["relname"]} is not security_invoker and reads a tenant-owned table"
+      end
     end
   end
 
   def catalog_rows
     connection.select_all(<<~SQL).to_a
-      SELECT t.tablename,
+      SELECT c.relname,
              c.relrowsecurity,
              c.relforcerowsecurity,
              EXISTS (
                SELECT 1
-               FROM information_schema.columns col
-               WHERE col.table_schema = t.schemaname
-                 AND col.table_name = t.tablename
-                 AND col.column_name = 'tenant_id'
+               FROM pg_attribute attribute
+               WHERE attribute.attrelid = c.oid
+                 AND attribute.attname = 'tenant_id'
+                 AND attribute.attnum > 0
+                 AND NOT attribute.attisdropped
              ) AS has_tenant_id
-      FROM pg_tables t
-      JOIN pg_class c ON c.relname = t.tablename
-      JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = t.schemaname
-      WHERE t.schemaname = #{connection.quote(schema)}
-      ORDER BY t.tablename
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = #{connection.quote(schema)}
+        AND c.relkind IN (#{relkind_filter(TABLE_RELKINDS)})
+      ORDER BY c.relname
     SQL
   end
 
@@ -169,12 +201,13 @@ class TenantPolicyCatalog
     SQL
   end
 
-  # A view without security_invoker runs as its owner, so any tenant-owned
-  # table it reaches, directly or through another view, is readable across
-  # tenants when that owner has BYPASSRLS.
-  def view_rows
+  # A view or materialized view without security_invoker runs as its
+  # owner, so any tenant-owned table it reaches, directly or through
+  # another relation, is readable across tenants when that owner has
+  # BYPASSRLS. A materialized view stores the rows it read.
+  def relation_rows
     connection.select_all(<<~SQL).to_a
-      WITH RECURSIVE view_references(view_oid, referenced_oid) AS (
+      WITH RECURSIVE relation_references(relation_oid, referenced_oid) AS (
         SELECT DISTINCT rewrite.ev_class, ref_dependency.refobjid
         FROM pg_rewrite rewrite
         JOIN pg_depend ref_dependency ON ref_dependency.objid = rewrite.oid
@@ -182,36 +215,42 @@ class TenantPolicyCatalog
           AND ref_dependency.refclassid = 'pg_class'::regclass
         WHERE ref_dependency.refobjid <> rewrite.ev_class
         UNION
-        SELECT view_references.view_oid, ref_dependency.refobjid
-        FROM view_references
-        JOIN pg_rewrite rewrite ON rewrite.ev_class = view_references.referenced_oid
+        SELECT relation_references.relation_oid, ref_dependency.refobjid
+        FROM relation_references
+        JOIN pg_rewrite rewrite ON rewrite.ev_class = relation_references.referenced_oid
         JOIN pg_depend ref_dependency ON ref_dependency.objid = rewrite.oid
           AND ref_dependency.classid = 'pg_rewrite'::regclass
           AND ref_dependency.refclassid = 'pg_class'::regclass
-        WHERE ref_dependency.refobjid <> view_references.view_oid
+        WHERE ref_dependency.refobjid <> relation_references.relation_oid
       )
-      SELECT catalog_view.relname AS viewname,
-             coalesce('security_invoker=true' = ANY(catalog_view.reloptions), false) AS security_invoker,
+      SELECT catalog_relation.relname,
+             catalog_relation.relkind,
+             coalesce('security_invoker=true' = ANY(catalog_relation.reloptions), false) AS security_invoker,
              EXISTS (
                SELECT 1
-               FROM view_references
-               JOIN pg_class referenced_class ON referenced_class.oid = view_references.referenced_oid
+               FROM relation_references
+               JOIN pg_class referenced_class ON referenced_class.oid = relation_references.referenced_oid
                JOIN pg_namespace referenced_namespace ON referenced_namespace.oid = referenced_class.relnamespace
-               WHERE view_references.view_oid = catalog_view.oid
+               WHERE relation_references.relation_oid = catalog_relation.oid
                  AND referenced_namespace.nspname = #{connection.quote(schema)}
                  AND EXISTS (
                    SELECT 1
-                   FROM information_schema.columns referenced_column
-                   WHERE referenced_column.table_schema = referenced_namespace.nspname
-                     AND referenced_column.table_name = referenced_class.relname
-                     AND referenced_column.column_name = 'tenant_id'
+                   FROM pg_attribute referenced_attribute
+                   WHERE referenced_attribute.attrelid = referenced_class.oid
+                     AND referenced_attribute.attname = 'tenant_id'
+                     AND referenced_attribute.attnum > 0
+                     AND NOT referenced_attribute.attisdropped
                  )
              ) AS reads_tenant_table
-      FROM pg_class catalog_view
-      JOIN pg_namespace view_namespace ON view_namespace.oid = catalog_view.relnamespace
-      WHERE catalog_view.relkind = 'v'
-        AND view_namespace.nspname = #{connection.quote(schema)}
-      ORDER BY catalog_view.relname
+      FROM pg_class catalog_relation
+      JOIN pg_namespace relation_namespace ON relation_namespace.oid = catalog_relation.relnamespace
+      WHERE catalog_relation.relkind IN (#{relkind_filter(VIEW_RELKINDS)})
+        AND relation_namespace.nspname = #{connection.quote(schema)}
+      ORDER BY catalog_relation.relname
     SQL
+  end
+
+  def relkind_filter(kinds)
+    kinds.map { |kind| connection.quote(kind) }.join(", ")
   end
 end
