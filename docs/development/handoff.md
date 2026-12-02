@@ -119,17 +119,35 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   classified, DATA-11, #198), #188 (global users, #199), #189 (the
   enforcement matrix and handoff, #192) and #190 (memberships, #201).
 - The first v0.9.0 gate failed on `main` at `bb1898b` (comment on
-  #190). Its blocking findings: #197 (S1, the DATA-03 check missed
-  materialized views; rebuilt from the rule, #206), #202 (S2,
+  #190). Its blocking findings are fixed: #197 (S1, the DATA-03 check
+  missed materialized views; rebuilt from the rule, #206), #202 (S2,
   `lead_guard` reads parsed shell words, #207) and #203 (S2, the
-  `lead_guard` canary's quoted-text and heredoc cases plus python3 in
-  the Dev Container; open, with the implementer as pull request #208).
-- The same gate comment lists three S3 findings and six notes as inputs
-  to v0.10.0: the replay check's misleading error without `pg_dump` 18,
-  the membership migration reading the `ROLES` constant, and the stale
-  DATA-03 and DATA-11 rows in `12_enforcement.md`. One note binds a
-  future issue: the sign-in endpoint must handle a non-string email
-  (`User.email_digest` raises on it).
+  canary's quoted-text and heredoc cases plus python3 in the Dev
+  Container, #208).
+- The second v0.9.0 gate failed on `main` at `2c0dac5` (comment on
+  #190). Its blocking findings:
+  - S2-1: the DATA-03 check rejected valid `security_invoker` spellings.
+    #211 rebuilt every per-relation predicate on PostgreSQL's own
+    parsing (#217), and #214 stated DATA-03's rule for views (#216).
+    With #206, the whole DATA-03 check is now rebuilt from its rule.
+  - S2-2 and S2-3: `lead_guard` misread quotes inside a quoted
+    `$(...)` and read data words as write commands. Both protocol §7
+    rules fired, so #212 rebuilt the hook's Bash check on shfmt's
+    syntax tree (#218), with shfmt pinned by #210 (#215).
+  - #213 (the canary's syntax-tree input classes) is open, with the
+    implementer running as draft pull request #219.
+- Inputs to v0.10.0 planning, from both gates and #218's lessons entry:
+  - S3: the replay check's misleading error without `pg_dump` 18; the
+    membership migration reading `Membership::ROLES`; the stale DATA-11
+    row in `12_enforcement.md`.
+  - The Dev Container's python3 and the Dockerfile comment that names
+    it, now that the hook no longer needs python3.
+  - Writes the hook never listed (interpreter one-liners, `git stash`,
+    `reset`, `merge`) stay a review row in protocol §10.
+  - An implementer unit hung for about 26 minutes after #208 with no
+    watchdog in the loop driver.
+  - A note that binds a future issue: the sign-in endpoint must handle a
+    non-string email (`User.email_digest` raises on it).
 - Dependabot: #205 merged into v0.9.0; #204 closed as superseded.
 - The loop driver is installed as the `monova-loop` systemd user timer
   (from 2026-11-26); see my-notes
@@ -137,13 +155,13 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Review pull request #208 (#203) when the implementer exits, and
+1. Review pull request #219 (#213) when the implementer exits, and
    merge it once approved and green.
-2. Run the v0.9.0 gate again with a fresh subagent once every issue is
+2. Run the third v0.9.0 gate with a fresh subagent once every issue is
    closed; when it passes, bump `VERSION` through an implementer pull
    request and close the milestone.
-3. Plan v0.10.0 from the specification and the first v0.9.0 gate's S3
-   findings and notes (comment on #190); never plan further ahead.
+3. Plan v0.10.0 from the specification and the inputs listed under
+   State; never plan further ahead.
 
 ## After the major release
 
