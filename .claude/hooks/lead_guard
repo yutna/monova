@@ -3,8 +3,12 @@
 # control files and docs inside this repository; implementation files belong
 # to the OpenCode implementer (docs/development/protocol.md §3, §10).
 # Exit 2 blocks the tool call and shows the message to the lead.
+# A Bash command is read by lead_guard_shell.py (Python's shlex): quoted
+# strings and heredoc bodies are data, redirects and write commands are
+# taken from the parsed words. When the parser cannot run, the hook blocks.
 set -euo pipefail
 
+hooks="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 input="$(cat)"
 tool="$(jq -r '.tool_name // empty' <<<"$input")"
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
@@ -16,6 +20,12 @@ worktrees="${worktrees%/}"
 block() {
   printf 'lead_guard: %s\n' "$1" >&2
   printf 'The lead does not implement. Put this in an issue for the implementer (protocol §3).\n' >&2
+  exit 2
+}
+
+unreadable() {
+  printf 'lead_guard: cannot read this shell command: %s\n' "$1" >&2
+  printf 'Close every quote, or write the text to a file outside the repository and pass the file.\n' >&2
   exit 2
 }
 
@@ -76,48 +86,36 @@ case "$tool" in
   Bash)
     cmd="$(jq -r '.tool_input.command // empty' <<<"$input")"
     impl='(^|[[:space:]"'"'"'=/>])(app|engines|config|db|lib|spec|test|bin|script|public|vendor)/|(^|[[:space:]"'"'"'=/>])(Gemfile|Gemfile\.lock|package\.json|package-lock\.json|mise\.toml|Dockerfile|Rakefile|\.rubocop\.yml)([[:space:]"'"'"';|&)]|$)'
-    # A redirect whose target is an implementation path.
-    targets="$(grep -Eo '>>?[[:space:]]*[^&[:space:];|)]+' <<<"$cmd" | sed -E 's/^>>?[[:space:]]*//' || true)"
-    while IFS= read -r target; do
-      [ -z "$target" ] && continue
-      if impl_word "$target"; then
-        block "this shell command redirects into an implementation path"
-      fi
-    done <<<"$targets"
-    # A file-writing command next to an implementation path.
-    write='([[:space:]]tee[[:space:]]|sed[[:space:]]+-i|perl[[:space:]]+-[a-z]*i|[[:space:]]truncate[[:space:]]|(^|[;&|[:space:]])(cp|mv|rm|install|patch|ln)[[:space:]]|git[[:space:]]+apply|git[[:space:]]+(checkout|restore)[[:space:]]+(--[[:space:]]|[^-]))'
-    # Checked per simple command, so `cp a /tmp/b && bin/ci` is not a write
-    # to bin/. The split ignores quoting; it errs towards blocking.
-    # `cp`, `install` and `ln` write only their target: the last operand
-    # before any redirect or comment, skipping options (unless a target
-    # directory is given with -t). Their sources are only read. When no
-    # operand is found, every word is checked.
-    while IFS= read -r segment; do
-      grep -Eq "$write" <<<" $segment" || continue
-      read -ra words <<<"$segment"
-      [ "${#words[@]}" -eq 0 ] && continue
-      candidates=("${words[@]}")
-      case "${words[0]}" in
-        cp | install | ln)
-          dest=""
-          for w in "${words[@]:1}"; do
-            case "$w" in
-              *'<'* | *'>'* | '#'*) break ;;
-              --target-directory* | -t* | -[!-]*t*) dest=""; break ;;
-              -*) ;;
-              *) dest="$w" ;;
-            esac
-          done
-          if [ -n "$dest" ]; then candidates=("$dest"); fi
+    # The parser prints NUL-separated pairs of a kind and a word, and `end`
+    # last. No output, or no `end`, means it did not run: block.
+    records=()
+    if command -v python3 >/dev/null 2>&1; then
+      mapfile -d '' -t records < <(printf '%s' "$cmd" | python3 -I "$hooks/lead_guard_shell.py" 2>/dev/null)
+    fi
+    n="${#records[@]}"
+    if [ "$n" -lt 2 ] || [ $((n % 2)) -ne 0 ] || [ "${records[n - 2]}" != end ]; then
+      unreadable "the shell parser did not run (lead_guard needs python3 on PATH)"
+    fi
+    for ((i = 0; i < n - 2; i += 2)); do
+      word="${records[i + 1]}"
+      case "${records[i]}" in
+        redirect)
+          impl_word "$word" && block "this shell command redirects into an implementation path"
+          ;;
+        write)
+          impl_word "$word" && block "this shell command writes to an implementation path"
+          ;;
+        generator)
+          block "generators and dependency changes are implementation work ($word)"
+          ;;
+        fallback)
+          unreadable "$word"
+          ;;
+        *)
+          unreadable "the shell parser printed an unknown record"
           ;;
       esac
-      for w in "${candidates[@]}"; do
-        impl_word "$w" && block "this shell command writes to an implementation path"
-      done
-    done < <(sed -E 's/(&&|\|\||;|\|)/\n/g' <<<"$cmd")
-    if grep -Eq '(^|[;&|[:space:]])((bin/)?rails|bundle exec rails)[[:space:]]+(g|generate|destroy)[[:space:]]|bundle[[:space:]]+(add|update|remove)|npm[[:space:]]+(install|i|uninstall)[[:space:]]+[^-]' <<<"$cmd"; then
-      block "generators and dependency changes are implementation work"
-    fi
+    done
     ;;
 esac
 exit 0

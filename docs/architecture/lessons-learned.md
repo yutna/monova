@@ -154,3 +154,38 @@ tells the gate subagent to apply the rule.
 **Spec feedback.** None. The rule stays in the protocol, not in
 `docs/architecture/`, because an adopted copy keeps the specification
 but not the template's own process (ADR-01).
+
+## 2026-12-02 — v0.9.0 — #202 (lead_guard reads parsed shell words)
+
+**What happened.** The v0.9.0 gate found that `lead_guard` blocked
+read-only commands whose only `>` sat inside quoted text or a heredoc
+body, such as a review comment that quoted `->` before an engine path.
+It was the second finding of one class: the hook read raw command text,
+not parsed arguments (the #11 entry, item 4, was the first).
+
+**Root cause.** A regular expression over a shell command cannot tell
+data from syntax. Quoting, heredocs, comments and command position
+belong to the shell's grammar, and every patch to the matcher would have
+left the next neighbouring case open.
+
+**What changed.** Following the protocol §7 rule for a second
+same-class finding, the matcher was replaced, not patched. The hook now
+hands each Bash command to `.claude/hooks/lead_guard_shell.py`, which
+tokenises it with Python's `shlex` in POSIX mode with punctuation
+characters. Redirect targets and write commands come from the tokens;
+quoted strings and heredoc bodies are data. A script given to a shell
+(`sh -c`, `eval`, a heredoc fed to a shell) is parsed too, so real
+writes stay blocked. One gap is accepted as S3: a command inside a
+double-quoted `$(...)` or backticks is data. The old matcher caught
+some of those, but re-parsing quoted words would block Markdown bodies
+again, and only a command built on purpose writes from a quoted
+substitution (protocol §7, tooling threat model). When the parser
+cannot run or cannot read the command (python3 missing, an unclosed
+quote), the hook blocks.
+`shlex` knows neither heredocs nor a comment that starts mid-line, so a
+thin layer on top handles them, using the source span of each token.
+
+**Protocol feedback.** A guard that needs an interpreter must have it
+in every place that runs its canary. Python is on the host and on the
+GitHub runner but not in the Dev Container image, so #203 adds it there
+along with the new canary cases.
