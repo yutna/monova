@@ -105,8 +105,8 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## State
 
-- v0.3.0 through v0.8.0 are gated, released and closed (`VERSION` is
-  0.8.0, #182). v0.8.0 added AUTH and DATA on top of core: core's base
+- v0.3.0 through v0.8.0 are gated, released and closed (0.8.0 was
+  #182). v0.8.0 added AUTH and DATA on top of core: core's base
   record and `core_tenants`, the per-transaction tenancy helper, the
   tenant policy helper with `TenantOwned` and the DATA-03 catalog
   check, strong_migrations with its canary, and the migration replay
@@ -151,44 +151,48 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   checkout of a `test/…` branch, a regression from #223. The lead
   fixed it inside the contract (#240, #243): checkout operands are
   judged by git's syntax, and git is asked about a bare operand.
-- `lead_guard` has drawn findings in all four v0.9.0 gates, and both
-  protocol §7 rules have fired on it; the next gate will look for this.
-- #241 (the canary's checkout operand forms, the last open v0.9.0
-  issue) is with the implementer in `worktrees/241`, branch
-  `test/241-checkout-operand-forms`, with no pull request yet.
-- v0.10.0 is planned with 13 issues. The earlier planning inputs map
-  to them:
-  - spec gaps before tokens: #227 (lead), then #230 to #234;
-  - the replay check's `pg_dump` message: #235;
-  - the membership migration's role and status values: #236;
-  - python3 in the Dev Container: #237;
-  - a watchdog for a hung implementer unit: #238;
-  - the stale DATA-11 row, the gate 3 notes and the #226 lesson: #228;
-  - how the hook reads option values: #229;
-  - gate 4's S3 findings (the Unknown block's message, run-time write
-    targets such as `find -exec`, `xargs` or `git apply`): #242.
+- The fifth v0.9.0 gate passed; `VERSION` is 0.9.0 (#249) and the
+  milestone closed on 2026-12-03.
+- `lead_guard` has drawn findings in all four failed v0.9.0 gates, and
+  both protocol §7 rules have fired on it; the next gate will look for
+  this. #229 (#257) stated that the hook names no more options. #242
+  stated the hook's last two gaps inside the contract: Unknown blocks
+  name their reason, and writers whose files are not their words
+  (`git apply`, `git am`, `patch`, a writer run by `find -exec` on `{}`
+  or fed by `xargs`) block closed. The forms that need a new name
+  (`--pathspec-from-file`, `find -delete`, an option value after a
+  copy's target, writers the hook does not name) are a fourth clause,
+  Open, left to review.
+- v0.10.0 is the current milestone; its scope froze with its first
+  merge. Closed: #227 (the token spec), #228, #229, #230 (the opaque
+  token value), #231 (machine clients), #232 (tokens) and #242. Open,
+  for the implementer: #233 (pull request #265), #234, #235, #236,
+  #237, #238, #246 and #248.
 - A note that binds a future issue: the sign-in endpoint must handle a
   non-string email (`User.email_digest` raises on it). #230 carries
   the same note for the token parser; no v0.10.0 issue adds sign-in.
-- Dependabot: #205 merged into v0.9.0; #204 closed as superseded.
+- Dependabot: #259 and #261 merged into v0.10.0. The major updates
+  #260 (PostgreSQL 19) and #262 (webmock 4) were closed in favour of
+  the implementer issues #263 and #264.
 - The loop driver is installed as the `monova-loop` systemd user timer
   (from 2026-11-26); see my-notes
   `manuals/asus-nuc-server/13-monova-loop.md`.
 
 ## Next steps
 
-1. Review #241's pull request when the implementer exits, and merge it
-   once approved and green.
-2. Run the fifth v0.9.0 gate with a fresh subagent once every issue is
-   closed; when it passes, bump `VERSION` through an implementer pull
-   request and close the milestone.
-3. Work v0.10.0: #227 (the token spec) before #230 to #234, and the
-   other lead issues (#228, #229, #242) in order. Plan v0.11.0 only
-   when v0.10.0 is the current milestone; never plan further ahead.
-4. A v0.11.0 planning input from #227: a machine client's token
-   carries no client app ID, yet SEC-02's per-client limit and the
-   OPS-02 and OPS-03 context still key on the client app ID. Say what
-   they use for a machine client.
+1. Finish v0.10.0: review #265 (#233), then dispatch the open
+   implementer issues in order, run the gate, bump `VERSION` and close
+   the milestone.
+2. Plan v0.11.0 (loop action 7, when nothing before it applies) from
+   these inputs, and never plan further ahead:
+   - issues filed with no milestone: #267 (below), #253 (the token
+     string out of `OpaqueToken#inspect`), #258 (Membership's enums),
+     #263 (PostgreSQL 19) and #264 (webmock 4);
+   - #267: canary cases for #242's decisions (each Unknown reason,
+     each run-time target form, and the forms that still pass);
+   - from #227: a machine client's token carries no client app ID, yet
+     SEC-02's per-client limit and the OPS-02 and OPS-03 context still
+     key on the client app ID. Say what they use for a machine client.
 
 ## After the major release
 

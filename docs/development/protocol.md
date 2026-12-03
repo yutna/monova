@@ -231,7 +231,8 @@ The `lead_guard` hook runs only while the project settings are in
 effect: an uncommitted `.claude/settings.local.json` can turn it off,
 and CI cannot see that file, so the gate still reads the lead's diffs.
 `lead_guard` judges a Bash command as bash will run it, read from
-shfmt's syntax tree, under one contract that its header states in full:
+shfmt's syntax tree, under one contract that its header states in full
+(Exact, Unknown, Open, Not run):
 
 - **Exact.** It judges what it can know exactly: literal words; `$'…'`
   text and the output of `echo`, `printf` or `cat` with literal words,
@@ -246,14 +247,23 @@ shfmt's syntax tree, under one contract that its header states in full:
   literal rest, and so is a relative word after a `cd` to an unknown
   target; a bare checkout operand that git cannot resolve is a path; a
   shell that reads a script on standard input that the hook cannot get
-  exactly is blocked with its own message. An option that the header
+  exactly is blocked with its own message. So is a writer the hook names
+  whose files are not its words but come at run time: `git apply`,
+  `git am` and `patch` (from the patch), a writer that `find -exec` runs
+  on `{}`, and a writer that `xargs` feeds. An option that the header
   does not name is read by position: its value, also one inside a
   short-option cluster, is an operand, and it never makes a checkout's
   first operand a revision. A table of every command's options would be
   one more hand-written parser (§7), so the hook names no more of them;
-  the header gives a spelling for each blocked form. One form is open: an
-  option value after a copy's target hides the target, and such shell
-  writes stay with review (the table above).
+  the header gives a spelling for each blocked form. Each Unknown block
+  names its reason.
+- **Open.** The hook judges only the writers, options and syntax its
+  header names. The rest stays with review (the table above), and the
+  header lists the forms: an option value after a copy's target hides
+  the target; `--pathspec-from-file` and `find -delete` take their paths
+  at run time through a name the hook does not read; and writers the
+  hook does not name (interpreter one-liners, formatters, the git
+  commands that bring in commits) are not judged.
 - **Not run.** A shell with `-n` runs nothing, so its input is not
   judged.
 

@@ -28,6 +28,12 @@
 #                             decides when it runs; <dir> is git's
 #                             directory, where the hook asks git whether
 #                             the operand is a revision
+#   redirect-expansion, write-expansion, revision-expansion
+#                             the same, for a word with an expansion,
+#                             which the hook judges by its literal rest
+#   hidden <reason>           a writer whose files are not its words: it
+#                             takes them at run time, from a patch, its
+#                             input or a search
 #   generator <name>          a generator or a dependency change
 #   script <text> <dir>       text that a shell runs, exactly; the hook
 #                             checks it in turn, starting in <dir>
@@ -159,6 +165,15 @@ def wrapped_start($w; $name):
       else $i end;
     step(1; (if $name == "timeout" then 1 else 0 end); true);
 
+# The command words that find's -exec, -execdir, -ok and -okdir run, one
+# list each, up to the `;` or `+` that ends it.
+def find_execs:
+  . as $w
+  | range(1; $w | length) | select($w[.] | IN("-exec", "-execdir", "-ok", "-okdir")) as $k
+  | $w[$k + 1:]
+  | (first(range(0; length) as $j | select(.[$j] | IN(";", "+")) | $j) // length) as $end
+  | .[:$end];
+
 # Every command that a list of words runs: the words themselves, the
 # command after a wrapper (also `bundle exec` and `mise exec --`), and
 # each command that `find -exec` runs. A word is a command name only
@@ -177,10 +192,7 @@ def invocations:
           first(range(2; $w | length) | select($w[.] == "--")) as $dd
           | $w[$dd + 1:] | invocations
         elif $name == "find" then
-          range(1; $w | length) | select($w[.] | IN("-exec", "-execdir", "-ok", "-okdir")) as $k
-          | $w[$k + 1:]
-          | (first(range(0; length) as $j | select(.[$j] | IN(";", "+")) | $j) // length) as $end
-          | .[:$end] | invocations
+          $w | find_execs | invocations
         else empty end )
   end;
 
@@ -250,6 +262,8 @@ def operands($takes):
 # point.
 # Otherwise it is bare, and git decides at run time, so the hook asks git
 # (a `revision` record). restore takes only paths. switch takes no paths.
+# apply and am write the files that their patch names, which are not
+# their words (a `hidden` record): the patch file is read, not written.
 def git_pairs($d):
   . as $w
   | def subcommand_at($i):
@@ -270,7 +284,9 @@ def git_pairs($d):
   | (first(range(0; $rest | length) | select($rest[.] == "--")) // null) as $dd
   | (if $dd == null then $rest else $rest[:$dd] end) as $before
   | (if $dd == null then [] else $rest[$dd + 1:] end) as $after
-  | if $command | IN("apply", "rm", "mv") then
+  | if $command | IN("apply", "am") then
+      ["hidden", "git \($command) writes the files that its patch names", ""]
+    elif $command | IN("rm", "mv") then
       $rest[] | ["write", ., $dir]
     elif $command == "checkout" then
       [$before | operands(["-b", "-B", "--orphan"])] as $ops
@@ -292,7 +308,7 @@ def git_pairs($d):
 def writes:
   (.[0] | base) as $name
   | .[1:] as $args
-  | if $name | IN("tee", "truncate", "mv", "rm", "patch", "touch", "mkdir",
+  | if $name | IN("tee", "truncate", "mv", "rm", "touch", "mkdir",
                   "rmdir", "unlink", "shred", "chmod") then $args[]
     elif $name | IN("cp", "install", "ln", "rsync") then
       if any($args[]; test("^--target-directory|^-[^-]*t")) then $args[]
@@ -300,6 +316,43 @@ def writes:
     elif $name == "sed" and any($args[]; test("^-[A-Za-z]*i|^--in-place")) then $args[]
     elif $name == "perl" and any($args[]; test("^-[a-z]*i")) then $args[]
     elif $name == "dd" then $args[] | select(startswith("of=")) | .[3:]
+    else empty end;
+
+# The words that an invocation run in directory $d writes, as `write`
+# records name them.
+def write_words($d):
+  if (.[0] | base) == "git" then git_pairs($d) | select(.[0] == "write") | .[1]
+  else writes end;
+
+# The `hidden` records for one invocation: a writer whose files are not
+# its words, but words that another command fills in at run time.
+#
+# - patch writes the files that its patch names.
+# - find -exec, -execdir, -ok and -okdir put each file they find where
+#   the command they run has `{}`; a writer that writes such a word
+#   writes files the hook does not see.
+# - xargs appends the words it reads to the command it runs, or, with
+#   -I, puts them where that command has -I's string; a writer that
+#   writes such a word writes files the hook does not see. The appended
+#   word is marked with the sentinel, which no shell word holds.
+def hidden_pairs($d):
+  (.[0] | base) as $name
+  | if $name == "patch" then
+      ["hidden", "patch writes the files that its patch names", ""]
+    elif $name == "find" then
+      find_execs | invocations
+      | select(any(write_words($d); contains("{}")))
+      | ["hidden", "find gives \(.[0] | base) the files it finds", ""]
+    elif $name == "xargs" then
+      . as $w
+      | wrapped_start($w; "xargs") as $s
+      | select($s < ($w | length))
+      | (first(range(1; $s) | select($w[.] == "-I") | $w[. + 1] // empty) // null) as $replace
+      | (if $replace != null and $replace != "" then {words: $w[$s:], mark: $replace}
+         else {words: ($w[$s:] + ["\u0000"]), mark: "\u0000"} end) as $fed
+      | $fed.words | invocations
+      | select(any(write_words($d); contains($fed.mark)))
+      | ["hidden", "xargs gives \(.[0] | base) its files from its input", ""]
     else empty end;
 
 # The records for one invocation run in directory $d. A shell's `-c`
@@ -316,7 +369,8 @@ def command_pairs($d):
     ( select($name == "eval")
       | .[1:] | (if .[0] == "--" then .[1:] else . end)
       | ["script", (join(" ") | shown), $d] ),
-    ( if $name == "git" then git_pairs($d) else writes | ["write", ., $d] end );
+    ( if $name == "git" then git_pairs($d) else writes | ["write", ., $d] end ),
+    hidden_pairs($d);
 
 def redirect_pairs($d):
   .Redirs[]?
@@ -514,7 +568,10 @@ def requests:
     end;
 
 def records:
-  [.Stmts // [] | run([[$start]]) | .r[]] | unique
+  [.Stmts // [] | run([[$start]]) | .r[]
+   | if (.[0] | IN("redirect", "write", "revision")) and (.[1] | exact | not)
+     then .[0] += "-expansion" else . end]
+  | unique
   | (.[], ["end", "", ""])
   | .[]
   | shown;
