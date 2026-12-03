@@ -134,20 +134,42 @@ owner's GitHub account, a GitHub approval cannot separate them; the
     `$(...)` and read data words as write commands. Both protocol §7
     rules fired, so #212 rebuilt the hook's Bash check on shfmt's
     syntax tree (#218), with shfmt pinned by #210 (#215).
-  - #213 (the canary's syntax-tree input classes) is open, with the
-    implementer running as draft pull request #219.
-- Inputs to v0.10.0 planning, from both gates and #218's lessons entry:
-  - S3: the replay check's misleading error without `pg_dump` 18; the
-    membership migration reading `Membership::ROLES`; the stale DATA-11
-    row in `12_enforcement.md`.
-  - The Dev Container's python3 and the Dockerfile comment that names
-    it, now that the hook no longer needs python3.
-  - Writes the hook never listed (interpreter one-liners, `git stash`,
-    `reset`, `merge`) stay a review row in protocol §10.
-  - An implementer unit hung for about 26 minutes after #208 with no
-    watchdog in the loop driver.
-  - A note that binds a future issue: the sign-in endpoint must handle a
-    non-string email (`User.email_digest` raises on it).
+  - #213 (the canary's syntax-tree input classes) merged as #219, and
+    #221 (a one-double-quote heredoc case) as #222.
+- The third v0.9.0 gate failed on `main` at `cb480b2` (comment on
+  #190). `lead_guard` rebuilt shell input by hand and resolved relative
+  words before the command's own `cd`. The lead redesigned the hook to
+  judge only what the shell will run (#223, #225); #224 added its
+  canary cases (#239). Protocol §10 now states the hook's contract
+  (Exact, Unknown, Not run); a new finding is fixed inside it.
+- `pr-check` stopped starting when GitHub began blocking
+  `pull_request_target`. The owner settled #226: a repository Actions
+  policy (ID 20697) allows that event for `pr-check.yml` only, on this
+  repository only. #228 records it.
+- The fourth v0.9.0 gate failed on `main` at `9f68288` (comment on
+  #190). Its one blocking finding (S2): the hook blocked the lead's
+  checkout of a `test/…` branch, a regression from #223. The lead
+  fixed it inside the contract (#240, #243): checkout operands are
+  judged by git's syntax, and git is asked about a bare operand.
+- `lead_guard` has drawn findings in all four v0.9.0 gates, and both
+  protocol §7 rules have fired on it; the next gate will look for this.
+- #241 (the canary's checkout operand forms, the last open v0.9.0
+  issue) is with the implementer in `worktrees/241`, branch
+  `test/241-checkout-operand-forms`, with no pull request yet.
+- v0.10.0 is planned with 13 issues. The earlier planning inputs map
+  to them:
+  - spec gaps before tokens: #227 (lead), then #230 to #234;
+  - the replay check's `pg_dump` message: #235;
+  - the membership migration's role and status values: #236;
+  - python3 in the Dev Container: #237;
+  - a watchdog for a hung implementer unit: #238;
+  - the stale DATA-11 row, the gate 3 notes and the #226 lesson: #228;
+  - how the hook reads option values: #229;
+  - gate 4's S3 findings (the Unknown block's message, run-time write
+    targets such as `find -exec`, `xargs` or `git apply`): #242.
+- A note that binds a future issue: the sign-in endpoint must handle a
+  non-string email (`User.email_digest` raises on it). #230 carries
+  the same note for the token parser; no v0.10.0 issue adds sign-in.
 - Dependabot: #205 merged into v0.9.0; #204 closed as superseded.
 - The loop driver is installed as the `monova-loop` systemd user timer
   (from 2026-11-26); see my-notes
@@ -155,13 +177,14 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Review pull request #219 (#213) when the implementer exits, and
-   merge it once approved and green.
-2. Run the third v0.9.0 gate with a fresh subagent once every issue is
+1. Review #241's pull request when the implementer exits, and merge it
+   once approved and green.
+2. Run the fifth v0.9.0 gate with a fresh subagent once every issue is
    closed; when it passes, bump `VERSION` through an implementer pull
    request and close the milestone.
-3. Plan v0.10.0 from the specification and the inputs listed under
-   State; never plan further ahead.
+3. Work v0.10.0: #227 (the token spec) before #230 to #234, and the
+   other lead issues (#228, #229, #242) in order. Plan v0.11.0 only
+   when v0.10.0 is the current milestone; never plan further ahead.
 
 ## After the major release
 
