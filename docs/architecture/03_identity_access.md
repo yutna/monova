@@ -17,7 +17,7 @@ the base controller, the base policy and the base job.
 | User | A person, global in `core_users`, a member of one or more tenants |
 | Membership | A user's role in one tenant, in `core_memberships` |
 | Machine client | A program of one tenant, in `core_machine_clients` |
-| Client app | A first-party app registered in core, identified by a client ID |
+| Client app | A first-party app configured in core, identified by a client ID |
 | Access token | An opaque bearer string that authenticates one request |
 | Refresh token | An opaque string that obtains a new access token, users only |
 | Scope | A permission string a token carries |
@@ -35,10 +35,14 @@ the base controller, the base policy and the base job.
   secret from the Rails credentials, never the token itself. A slow
   password hash is not needed because the token has full entropy, and a
   keyed digest stays useless to anyone who copies only the database.
-- `core_tokens` holds, per token: the digest (unique index), the kind
-  (access or refresh), the tenant, the principal, the client app, the
-  scopes, `expires_at`, `revoked_at`, `last_used_at` and, for refresh
-  tokens, the family it belongs to.
+- `core_tokens` holds, per token: `token_digest` (unique, DATA-03), the
+  kind (access or refresh), the tenant, the principal, the scopes,
+  `expires_at`, `revoked_at` and `last_used_at`.
+- The principal is one of two nullable foreign keys, `user_id` and
+  `machine_client_id`, and a check requires exactly one. A refresh
+  token belongs to a user. A user's token also carries its client app's
+  ID, as text, and its family ID; a machine client's token carries
+  neither. Check constraints hold each of these.
 - The token string appears once, in the response that issues it. It is
   never logged, stored, returned again or put in a URL; the parameter
   and header filters cover it (`08_security.md`).
@@ -60,17 +64,23 @@ server and does not claim to conform to one.
 - `client_secret`: a machine client proves its client ID and
   secret, and gets an access token only.
 
-- `user_password` is accepted only from client apps registered as
-  first-party, which are the only clients (ADR-02). RFC 9700 §2.4 says
-  the OAuth resource owner password grant MUST NOT be used, for any
-  client. Monova deviates on purpose: it has no third-party clients and
-  no OAuth server, and a first-party sign-in form already holds the
-  password. An application that lets third parties call its API on a
-  user's behalf adds an ADR and OAuth 2.0 authorization code with PKCE
-  instead.
-- Passwords use `has_secure_password`. Machine client secrets are
-  stored as digests like tokens (AUTH-01) and can be rotated with an
-  overlap period.
+- Client apps are configuration in core, like roles (AUTH-05): one
+  list of first-party apps, each with its client ID, and no table
+  (ADR-28). `user_password` is accepted only from a client app in that
+  list, because first-party apps are the only clients (ADR-02).
+- RFC 9700 §2.4 says the OAuth resource owner password grant MUST NOT
+  be used, for any client. Monova deviates on purpose: it has no
+  third-party clients and no OAuth server, and a first-party sign-in
+  form already holds the password. An application that lets third
+  parties call its API on a user's behalf adds an ADR and OAuth 2.0
+  authorization code with PKCE instead.
+- Passwords use `has_secure_password`.
+- Core generates a machine client's client ID and secret in AUTH-01's
+  format, with the prefixes `acme_mc_` and `acme_cs_`. The client ID is
+  public. The secret is stored only as its digest, made with the same
+  key as a token's. Rotating the secret keeps the previous digest valid
+  until an expiry the rotation sets, at most 7 days; a secret that may
+  have leaked keeps none (SEC-07).
 - A user who belongs to several tenants names one at sign-in and gets a
   token for that tenant only. Switching tenant means a new token.
 - Every failed grant answers the same `401` `unauthenticated`, whether

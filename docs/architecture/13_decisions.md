@@ -553,3 +553,23 @@ through `Rails.error`; a vendor is a subscriber with its own ADR.
 **Consequences.** No logging, tracing or error vendor is bound into the
 template. Logs, traces and errors join on the request ID and trace ID.
 The adopter runs the collector and the alerting.
+
+### ADR-28 — Client apps are configuration in core
+
+Status: Accepted
+
+**Context.** A user signs in through a first-party client app (ADR-02),
+and the token records which one. A table of client apps would be a
+third global table beside `core_tenants` and `core_users` (AUTH-07),
+read before the tenant is known, for a list that changes only when the
+product ships a new app.
+
+**Decision.** Core keeps the first-party client apps as configuration,
+one list with a client ID per app, as it keeps roles (AUTH-05). A token
+refers to its client app by that ID, stored as text.
+
+**Consequences.** Adding or retiring a client app is a code change and a
+deploy, not an API call, and no tenant can register one. A token's
+client app ID has no foreign key, so removing an app from the list does
+not by itself revoke its tokens. Third-party clients still need a new
+ADR (ADR-02).

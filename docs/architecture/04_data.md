@@ -90,6 +90,12 @@ Every database role and what it may do:
   from a dump, and as its last step revokes `UPDATE` and `DELETE` on
   `core_audit_events` from `acme_app` again, so a rerun never undoes
   DATA-14.
+- `db/structure.sql` keeps no owners or grants, so a database loaded
+  from it has neither. The script also applies the function owners, the
+  `EXECUTE` grants and the `acme_auth` and `acme_purge` table grants of
+  DATA-01, each only when its object exists. The migration that creates
+  each object applies the same, so a migrated database is right at
+  once.
 - Passwords come from the environment of the run, never from the
   script or the repository (`08_security.md`).
 - A kernel spec connects as `acme_app` and proves that the role owns no
@@ -103,7 +109,12 @@ Every database role and what it may do:
   tenant-owned.
   Its migration creates `tenant_id uuid NOT NULL`, a foreign key to
   `core_tenants`, and an index that starts with `tenant_id`. Every
-  unique index on the table includes `tenant_id`.
+  unique index on the table includes `tenant_id`, except the one on
+  each AUTH-07 lookup key, which is on the key alone:
+  `core_tokens.token_digest` and `core_machine_clients.client_id`.
+  Those lookups run before the tenant is known, and both keys come from
+  values core generates with full entropy (AUTH-01, AUTH-02), so the
+  index reveals nothing about another tenant.
 - The `tenant_id` column defaults to the transaction's tenant setting
   (AUTH-09), so an insert inside the tenancy helper fills it. Models
   declare it `attr_readonly` and never assign it.
@@ -363,9 +374,10 @@ returned.
 - `db/seeds.rb` loads each engine's `engines/<engine>/db/seeds.rb` in
   dependency order (ARCH-04). Each uses `find_or_create_by!`, so
   `bin/rails db:seed` can run any number of times.
-- Seeds create a development tenant, a user, a client app and sample
-  rows through the engines' commands, inside the tenancy helper, so
-  they obey the same policies as the application.
+- Seeds create a development tenant, a user and sample rows through
+  the engines' commands, inside the tenancy helper, so they obey the
+  same policies as the application. The development client app is
+  core configuration, not a seed (AUTH-02).
 - Seed data is invented. Real personal data, production dumps and real
   credentials never enter seeds, fixtures or factories.
 - Production runs no seeds. A tenant or user in production is created
