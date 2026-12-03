@@ -250,7 +250,35 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
       bash("run a -c script whose write path has an expansion",
            'bash -c "touch engines/$x"', 2),
       bash("link into an implementation path before a comment",
-           "ln -s x bin/y #note", 2)
+           "ln -s x bin/y #note", 2),
+      # v0.9.0 gate 4 S2 input classes (issue #241): a git checkout revision
+      # operand whose name holds an implementation directory component,
+      # judged where the hook cannot ask git for an answer. One case per
+      # form, in both directions: the revision that the old hook wrongly
+      # blocked, and the path that must stay blocked.
+      bash("checkout form 1 allows a detached revision after cd to an unknown directory",
+           %q(cd "$W" && git checkout -q --detach origin/test/241-ref), 0),
+      Case.new(
+        name: "checkout form 1 allows a bare revision after cd to an unknown directory",
+        tool: "Bash",
+        input: { "command" => %q(cd "$W" && git checkout test/203-lead-guard-canary) },
+        env: branch_env,
+        expected: 0
+      ),
+      bash("checkout form 2 allows a detached revision after git -C with an expansion",
+           %q(git -C "$W" checkout -q --detach origin/test/241-ref), 0),
+      bash("checkout form 3 allows a detached revision that a fetch in the same command brings",
+           %(cd #{root} && git fetch -q origin && git checkout -q --detach origin/test/241-fetched-later), 0),
+      bash("checkout start point allows -b with a revision after cd to an unknown directory",
+           %q(cd "$W" && git checkout -b test/241-new origin/main), 0),
+      bash("checkout form 1 blocks a path after -- after cd to an unknown directory",
+           %q(cd "$W" && git checkout -- engines/core/x.rb), 2),
+      bash("checkout form 1 blocks a path after a revision and -- after cd to an unknown directory",
+           %q(cd "$W" && git checkout origin/main -- engines/core/x.rb), 2),
+      bash("checkout form 2 blocks a path after -- after git -C with an expansion",
+           %q(git -C "$W" checkout -- engines/core/x.rb), 2),
+      bash("checkout form 3 blocks a bare operand that git cannot resolve after cd to an unknown directory",
+           %q(cd "$W" && git checkout test/241-absent-ref), 2)
     ]
 
     cases.each do |test_case|
