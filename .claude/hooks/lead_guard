@@ -22,14 +22,23 @@
 #     command or process substitution, each side of a pipe, a background
 #     command and a nested shell keep their changes to themselves; a { }
 #     group does not. A cd may fail, so after `;` or a newline both the
-#     old and the new directory count, and after `&&` only the new one.
+#     old and the new directory count, and after `&&` only the new one;
+#   - git checkout operands, by git's syntax: after `--`, or after the
+#     first operand, a word is a path; the first operand is a revision
+#     when `--` follows it or --detach, -b, -B or --orphan is given. A
+#     bare first operand is what git decides when it runs, so the hook
+#     asks git: in git's directory when it exists, otherwise in the
+#     repository root, whose refs every worktree shares.
 # - Unknown. The hook does not guess, and blocks closed:
 #   - a word with an expansion is judged by its literal rest; a -c script
 #     or eval text with an expansion is such a word, so its literal rest
 #     is checked in turn;
 #   - after a cd to an unknown target, or a cd inside an if, a case, a
 #     loop or a function, relative words are judged against the
-#     repository root, by their literal rest;
+#     repository root, by their literal rest, and git is asked there
+#     about a bare checkout operand; so is a `git -C` with an expansion;
+#   - a bare checkout operand that git cannot resolve where it is asked
+#     is a path;
 #   - a shell that reads, on standard input, a script the hook cannot get
 #     exactly (a pipe from any other command, an expansion in the
 #     producer's words or in a heredoc fed to it, a file) is blocked with
@@ -123,18 +132,21 @@ impl_word() {
   grep -Eq "$impl" <<<" $p"
 }
 
-# True when a git checkout operand is an implementation path: it names one,
-# and git, asked in its own directory ($1), resolves it neither as a
-# revision nor, as checkout's guess does, as a remote-tracking branch. In
-# an unknown directory git cannot be asked, so the path counts.
+# True when a bare git checkout operand is an implementation path: it names
+# one, and git resolves it neither as a revision nor, as checkout's guess
+# does, as a remote-tracking branch. git is asked in its own directory ($1)
+# when that directory exists, and otherwise (unknown, or not created yet)
+# in the repository root: an implementation path lies in the repository or
+# in one of its worktrees, and every worktree shares the repository's refs.
 checkout_path() {
-  local dir="$1" word="$2"
+  local dir="$1" word="$2" ask
   impl_word "$word" "$dir" || return 1
-  if [ "$dir" = "?" ]; then return 0; fi
-  if git -C "$dir" rev-parse --verify --quiet --end-of-options "$word^{commit}" >/dev/null 2>&1; then
+  ask="$dir"
+  if [ "$ask" = "?" ] || [ ! -d "$ask" ]; then ask="$root"; fi
+  if git -C "$ask" rev-parse --verify --quiet --end-of-options "$word^{commit}" >/dev/null 2>&1; then
     return 1
   fi
-  [ -z "$(git -C "$dir" for-each-ref --count=1 --format='%(refname)' "refs/remotes/*/$word" 2>/dev/null)" ]
+  [ -z "$(git -C "$ask" for-each-ref --count=1 --format='%(refname)' "refs/remotes/*/$word" 2>/dev/null)" ]
 }
 
 # Prints what bash prints for the syntax tree in $1 (a shfmt File that

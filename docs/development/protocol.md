@@ -235,12 +235,16 @@ shfmt's syntax tree, under one contract that its header states in full:
 - **Exact.** It judges what it can know exactly: literal words; `$'…'`
   text and the output of `echo`, `printf` or `cat` with literal words,
   which bash itself computes; relative paths after the command's own
-  literal `cd`, `pushd` and `popd`, scoped as the shell scopes them.
+  literal `cd`, `pushd` and `popd`, scoped as the shell scopes them;
+  `git checkout` operands by git's syntax, with git asked about a bare
+  first operand in git's directory, or in the repository root when that
+  directory is unknown or missing.
 - **Unknown.** It blocks closed on what it cannot know: a word with an
   expansion (a `-c` script or `eval` text included) is judged by its
   literal rest, and so is a relative word after a `cd` to an unknown
-  target; a shell that reads a script on standard input that the hook
-  cannot get exactly is blocked with its own message.
+  target; a bare checkout operand that git cannot resolve is a path; a
+  shell that reads a script on standard input that the hook cannot get
+  exactly is blocked with its own message.
 - **Not run.** A shell with `-n` runs nothing, so its input is not
   judged.
 
