@@ -64,6 +64,18 @@ module Monova
         token
       end
 
+      # AUTH-04, AUTH-07: finds a token by the value a client presents,
+      # before any tenant is known. The SECURITY DEFINER function behind it
+      # returns only the columns authentication needs, so the lookup needs no
+      # tenant. A value that is not a token, or a digest that matches no row,
+      # answers nil.
+      def self.find_by_presented_token(value)
+        opaque = OpaqueToken.parse(value)
+        return unless opaque
+
+        find_by_sql([ "SELECT * FROM public.core_token_by_digest(?)", opaque.digest ]).first
+      end
+
       # AUTH-03: a token works only while it is neither revoked nor expired.
       def active?
         revoked_at.nil? && expires_at.present? && expires_at.future?
