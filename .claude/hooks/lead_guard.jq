@@ -24,7 +24,8 @@
 #
 #   redirect <target> <dir>   a file that an output redirect writes
 #   write <word> <dir>        an operand of a command that writes files
-#   revision <word> <dir>     a git checkout operand; <dir> is git's
+#   revision <word> <dir>     a bare git checkout operand, which git
+#                             decides when it runs; <dir> is git's
 #                             directory, where the hook asks git whether
 #                             the operand is a revision
 #   generator <name>          a generator or a dependency change
@@ -237,10 +238,14 @@ def operands($takes):
     go(0);
 
 # The records for a git invocation run in directory $d. Every `-C`
-# changes git's directory. checkout and restore follow git's own syntax:
-# after `--` every word is a path; before it, checkout's first operand is
-# a revision when git resolves it (the hook asks git) and the rest are
-# paths; restore takes only paths. switch takes no paths.
+# changes git's directory. checkout and restore follow git's own syntax
+# (`git help checkout`): after `--` every word is a path, and the rest of
+# checkout's operands after its first are paths too. checkout's first
+# operand is a revision by syntax, with no record, when `--` follows it
+# or when --detach, -b, -B or --orphan is given anywhere (git permutes
+# options): it is then the commit, the tree-ish or the start point.
+# Otherwise it is bare, and git decides at run time, so the hook asks git
+# (a `revision` record). restore takes only paths. switch takes no paths.
 def git_pairs($d):
   . as $w
   | def subcommand_at($i):
@@ -265,7 +270,11 @@ def git_pairs($d):
       $rest[] | ["write", ., $dir]
     elif $command == "checkout" then
       [$before | operands(["-b", "-B", "--orphan"])] as $ops
-      | ( if ($ops | length) > 0 then ["revision", $ops[0], $dir] else empty end ),
+      | ( $dd != null
+          or any($before[]; IN("--detach", "-b", "-B", "--orphan") or startswith("--orphan="))
+        ) as $by_syntax
+      | ( if ($ops | length) > 0 and ($by_syntax | not) then ["revision", $ops[0], $dir]
+          else empty end ),
         ( $ops[1:][], $after[] | ["write", ., $dir] )
     elif $command == "restore" then
       ( ($before | operands(["-s", "--source"])), $after[] ) | ["write", ., $dir]

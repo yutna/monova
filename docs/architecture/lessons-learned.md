@@ -274,3 +274,35 @@ every layer against it, not only the layer the finding names. The
 replay of every historic lead and gate command, run on `main` and on the
 branch, is the evidence that a redesign blocks no read-only command; it
 belongs in every guard redesign.
+
+## 2026-12-03 — v0.9.0 — #240 (lead_guard checkout operands)
+
+**What happened.** The fourth v0.9.0 gate found that #223 blocked the
+lead's own review checkout,
+`cd "$W" && git checkout -q --detach origin/test/<N>-…`: after a `cd`
+to an unknown target, the hook treated every checkout operand that
+named an implementation directory as a path, without asking git. The
+replay in #225, over 4,075 historic commands, had passed with this bug
+in it.
+
+**Root cause.** Two causes. The code did not apply its own contract:
+the Unknown clause says to judge relative words against the repository
+root, but the checkout check gave up instead, and it ignored git's
+syntax, where the operand of `--detach` is never a path. The replay
+asked git about refs as they are now. The four historic `test/…`
+branches had been deleted on merge, so their blocks looked right, and
+the replay notes labelled those four review checkouts as path
+checkouts.
+
+**What changed.** A checkout operand is now a revision by git's syntax
+when `--` follows it, or when `--detach`, `-b`, `-B` or `--orphan` is
+given. git is asked about a bare first operand in its own directory, or
+in the repository root when that directory is unknown or missing. This
+PR's replay ran against a scratch clone that held a ref for every
+pull request branch. Only the four review checkouts changed verdict.
+
+**Protocol feedback.** A replay of verdicts that depend on repository
+state must recreate that state: every ref, directory and file that the
+historic commands named. Before labelling a replay row, read the
+command. A label taken from the verdict ("checks out a path") only
+repeats the bug the replay is meant to find.
