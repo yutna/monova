@@ -105,8 +105,8 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## State
 
-- v0.3.0 through v0.8.0 are gated, released and closed (`VERSION` is
-  0.8.0, #182). v0.8.0 added AUTH and DATA on top of core: core's base
+- v0.3.0 through v0.8.0 are gated, released and closed (0.8.0 was
+  #182). v0.8.0 added AUTH and DATA on top of core: core's base
   record and `core_tenants`, the per-transaction tenancy helper, the
   tenant policy helper with `TenantOwned` and the DATA-03 catalog
   check, strong_migrations with its canary, and the migration replay
@@ -185,14 +185,11 @@ owner's GitHub account, a GitHub approval cannot separate them; the
    the milestone.
 2. Plan v0.11.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
-   - issues filed with no milestone: #253 (the token string out of
+   - issues filed with no milestone: #267 (below), #253 (the token string out of
      `OpaqueToken#inspect`), #258 (Membership's enums), #263
      (PostgreSQL 19) and #264 (webmock 4);
-   - canary cases for #242's decisions: one per Unknown reason
-     (expansion, unknown directory) and per hidden-target form
-     (`git apply`, `git am`, `patch`, `find -exec` on `{}`, `xargs`
-     appended and with `-I`), plus the passing forms
-     (`find … -exec cp {} /tmp/x`, `xargs -I {} cp {} /tmp/x`);
+   - #267: canary cases for #242's decisions (each Unknown reason,
+     each run-time target form, and the forms that still pass);
    - from #227: a machine client's token carries no client app ID, yet
      SEC-02's per-client limit and the OPS-02 and OPS-03 context still
      key on the client app ID. Say what they use for a machine client.
