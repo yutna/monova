@@ -52,14 +52,35 @@
 #     parser (protocol §7), so a new option form is not a new rule. Spell
 #     such a call with the named options: split the cluster (`-q -b`), end
 #     the checkout's operands with `--` or use git switch, write rsync's
-#     --times in full, and copy into a directory operand instead of -t.
-#     One form is open, not closed: a copy's target is its last word that
-#     is not an option, so an option value written after the target hides
-#     it; protocol §10 leaves the shell writes the hook misses to review;
+#     --times in full, copy into a directory operand instead of -t, and
+#     give xargs -I its string as a word of its own (`-I {}`);
+#   - a writer the hook names whose files are not its words, but words
+#     that it or another command takes at run time: git apply, git am and
+#     patch write the files their patch names; find -exec, -execdir, -ok
+#     and -okdir give a writer the files they find where it has `{}`;
+#     xargs gives a writer the words it reads, appended or where it has
+#     -I's string. Such a write is blocked with its own message, whatever
+#     the files are. Name each file as a word of the writer, or use the
+#     edit tools;
 #   - a shell that reads, on standard input, a script the hook cannot get
 #     exactly (a pipe from any other command, an expansion in the
 #     producer's words or in a heredoc fed to it, a file) is blocked with
 #     its own message.
+#   A block that rests on an Unknown judgment says which reason applies:
+#   an expansion, an unknown directory, files that are not words, or a
+#   script the hook cannot see.
+# - Open. The hook judges only the writers, the options and the syntax
+#   named above; naming more would be the table that protocol §7 rules
+#   out. Protocol §10 leaves the shell writes the hook does not see to
+#   review:
+#   - a copy's target is its last word that is not an option, so an
+#     option value written after the target hides it (`cp a b -S .bak`,
+#     `rsync -a a/ b/ --exclude tmp`);
+#   - the paths that git checkout or git restore read with
+#     --pathspec-from-file, and the files that find -delete removes;
+#   - every writer the hook does not name: an interpreter one-liner, a
+#     formatter's autocorrect, an archive extractor, and the git commands
+#     that bring in commits (pull, merge, reset, stash).
 # - Not run. A shell with -n or -o noexec runs nothing, so its input is not
 #   judged; the commands that feed it still are.
 # A script that the hook gets exactly but shfmt cannot parse, a missing
@@ -92,6 +113,29 @@ unreadable() {
 unknown_script() {
   printf 'lead_guard: cannot see the script that this shell runs: %s\n' "$1" >&2
   printf 'Give the shell literal text: a quoted heredoc or here-string, a quoted -c script, or echo, printf or cat with literal words.\n' >&2
+  exit 2
+}
+
+# Blocks a write that names an implementation path ($4: what the command
+# does to it). A word with an expansion ($1 ends in -expansion), or a
+# relative word in an unknown directory, is judged inexactly (Unknown),
+# and the message says so.
+deny() {
+  local kind="$1" word="$2" dir="$3" what="$4" why=""
+  if [[ "$kind" == *-expansion ]]; then
+    why="holds an expansion, so the hook judged its literal text"
+  elif [ "$dir" = "?" ] && [[ "$word" != /* ]]; then
+    why="is relative to a directory the hook cannot know (a cd or git -C to an expansion, cd -, or a cd inside an if, a case, a loop or a function), so the hook judged it from the repository root"
+  fi
+  [ -n "$why" ] || block "this shell command $what an implementation path"
+  printf 'lead_guard: this shell command %s `%s`, which %s, and that names an implementation path (protocol §10, Unknown).\n' "$what" "$word" "$why" >&2
+  printf 'Write the path literally, from / or after a cd to a literal directory: the hook judges a literal path exactly, and a path outside the repository and its worktrees is not judged.\n' >&2
+  exit 2
+}
+
+hidden_target() {
+  printf 'lead_guard: this shell command writes files that are not its words: %s. The hook cannot see them, so it blocks (protocol §10, Unknown).\n' "$1" >&2
+  printf 'Name each file as a word of the writer itself (sed -i … a.md b.md), or edit control files with the edit tools; a change to an implementation path is the implementer'"'"'s (protocol §3).\n' >&2
   exit 2
 }
 
@@ -240,14 +284,17 @@ check_script() {
   for ((i = 0; i < n - 3; i += 3)); do
     kind="${records[i]}" word="${records[i + 1]}" dir="${records[i + 2]}"
     case "$kind" in
-      redirect)
-        impl_word "$word" "$dir" && block "this shell command redirects into an implementation path"
+      redirect | redirect-expansion)
+        impl_word "$word" "$dir" && deny "$kind" "$word" "$dir" "redirects into"
         ;;
-      write)
-        impl_word "$word" "$dir" && block "this shell command writes to an implementation path"
+      write | write-expansion)
+        impl_word "$word" "$dir" && deny "$kind" "$word" "$dir" "writes to"
         ;;
-      revision)
-        checkout_path "$dir" "$word" && block "this shell command checks out an implementation path"
+      revision | revision-expansion)
+        checkout_path "$dir" "$word" && deny "$kind" "$word" "$dir" "checks out"
+        ;;
+      hidden)
+        hidden_target "$word"
         ;;
       generator)
         block "generators and dependency changes are implementation work ($word)"

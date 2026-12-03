@@ -352,3 +352,29 @@ implementer's pull request, and the review of #198 missed it.
 **Protocol feedback.** When the review of a pull request that adds a
 guard and its canary finds that its row still reads `review`, the lead
 moves the row in that pull request before it merges.
+
+## 2026-12-03 — v0.10.0 — #242 (lead_guard's run-time write targets)
+
+**What happened.** #242 asked the lead to decide, one command at a
+time, whether the hook judges a write whose files are not its words or
+leaves it to review. Taken one by one, each command needed a different
+rule. Asked as one question, every case had the same answer: does the
+hook already name everything needed to judge it?
+
+**Root cause.** #229 had just frozen the hook's option list, and gate 4
+had already put `find -delete` with the writers the hook never lists.
+A form the hook can judge from the names it already reads (`git apply`,
+`patch`, `find -exec` on `{}`, a writer fed by `xargs`) blocks closed.
+A form that needs a new option or primary (`--pathspec-from-file`,
+`find -delete`) does not. xargs's own rule, which appends what it reads
+to the command, gave the exact test: a writer that writes an appended
+word writes files the hook cannot see.
+
+**What changed.** The contract has a fourth clause, Open, that lists
+the forms left to review and says why. Each Unknown block now names its
+reason, so a block on a scratch path written through a variable says
+"expansion" and no longer says "implementation path".
+
+**Protocol feedback.** For a guard that is closed to new rules, a gap
+found later goes into the Open clause with a reason. It does not get a
+rule for one more input.
