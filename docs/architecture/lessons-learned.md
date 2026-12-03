@@ -260,7 +260,13 @@ and `popd`, walked in order and scoped as bash scopes them. Unknown: it
 blocks closed, and a script it cannot get exactly has its own message.
 Not run: a shell with `-n` is not judged. The `..` walk became an
 ordered walk over statements, because a working directory needs order
-and scope.
+and scope. The first replay caught a class drawn too wide: blocking
+every `-c` script and `eval` text with an expansion would have blocked
+15 allowed lead and gate commands, 14 of them an `eval` of a command
+substitution such as `eval "$(mise env -s bash)"`. Those are words with
+an expansion, so the hook judges them by
+their literal rest, and only a script on a shell's standard input that
+the hook cannot get exactly is blocked.
 
 **Protocol feedback.** When a guard draws its third finding, write down
 the contract it is meant to keep before writing any code, and judge

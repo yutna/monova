@@ -237,8 +237,9 @@ shfmt's syntax tree, under one contract that its header states in full:
   which bash itself computes; relative paths after the command's own
   literal `cd`, `pushd` and `popd`, scoped as the shell scopes them.
 - **Unknown.** It blocks closed on what it cannot know: a word with an
-  expansion is judged by its literal rest, and so is a relative word
-  after a `cd` to an unknown target; a shell that runs a script the hook
+  expansion (a `-c` script or `eval` text included) is judged by its
+  literal rest, and so is a relative word after a `cd` to an unknown
+  target; a shell that reads a script on standard input that the hook
   cannot get exactly is blocked with its own message.
 - **Not run.** A shell with `-n` runs nothing, so its input is not
   judged.

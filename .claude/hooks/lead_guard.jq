@@ -40,9 +40,10 @@
 
 # The text of one word part. Literal parts come from the tree, with
 # backslashes removed the way the shell removes them; a `$'…'` part comes
-# from bash. An expansion becomes the sentinel "\u0000": a shell word
-# never holds NUL, so a text with the sentinel is not exact, and the hook
-# judges it by its literal rest (the sentinel prints as `$`).
+# from bash. An expansion becomes a placeholder (`$name`, `$()`) behind
+# the sentinel "\u0000": a shell word never holds NUL, so a text with the
+# sentinel is not exact, and the hook judges it by its literal rest. The
+# sentinel is dropped when the text is printed (`shown`).
 def render($quoted):
   if .Type == "Lit" then
     .Value
@@ -50,10 +51,13 @@ def render($quoted):
     | if $quoted then gsub("\\\\(?<c>[$`\"\\\\])"; "\(.c)")
       else gsub("\\\\(?<c>.)"; "\(.c)") end
   elif .Type == "SglQuoted" then
-    if .Dollar then $values["d\(.Pos.Offset)"] // "\u0000" else .Value end
+    if .Dollar then $values["d\(.Pos.Offset)"] // "\u0000*" else .Value end
   elif .Type == "DblQuoted" then [.Parts[]? | render(true)] | add // ""
-  elif .Type == "ParamExp" then "\u0000" + (.Param.Value // "")
-  else "\u0000" end;
+  elif .Type == "ParamExp" then "\u0000$" + (.Param.Value // "")
+  elif .Type == "CmdSubst" then "\u0000$()"
+  elif .Type == "ArithmExp" then "\u0000$(())"
+  elif .Type == "ProcSubst" then "\u0000<()"
+  else "\u0000*" end;
 
 # The text of a word, with a leading unquoted `~` expanded.
 def word:
@@ -64,6 +68,9 @@ def word:
 
 # True when a word's text holds no expansion.
 def exact: test("\u0000") | not;
+
+# A word's text as printed: placeholders without the sentinel.
+def shown: gsub("\u0000"; "");
 
 # True when no part of a word node expands: bash gives its value exactly.
 def literal_word:
@@ -281,19 +288,19 @@ def writes:
     else empty end;
 
 # The records for one invocation run in directory $d. A shell's `-c`
-# script and eval's text are checked in turn when they are exact.
+# script and eval's text are words, so they are checked in turn: exactly
+# when they are literal, by their literal rest when they hold an
+# expansion (as `eval "$(mise env -s bash)"` does).
 def command_pairs($d):
   (.[0] | base) as $name
   | (generator | ["generator", ., ""]),
     ( select($name | is_shell)
       | shell_call
       | select(.mode == "c" and (.noexec | not) and .script != null)
-      | if .script | exact then ["script", .script, $d]
-        else ["unknown", "the -c script of \($name) holds an expansion", ""] end ),
+      | ["script", (.script | shown), $d] ),
     ( select($name == "eval")
-      | .[1:] | (if .[0] == "--" then .[1:] else . end) as $a
-      | if all($a[]; exact) then ["script", ($a | join(" ")), $d]
-        else ["unknown", "eval runs text that holds an expansion", ""] end ),
+      | .[1:] | (if .[0] == "--" then .[1:] else . end)
+      | ["script", (join(" ") | shown), $d] ),
     ( if $name == "git" then git_pairs($d) else writes | ["write", ., $d] end );
 
 def redirect_pairs($d):
@@ -495,6 +502,6 @@ def records:
   [.Stmts // [] | run([[$start]]) | .r[]] | unique
   | (.[], ["end", "", ""])
   | .[]
-  | gsub("\u0000"; "$");
+  | shown;
 
 if $mode == "requests" then requests else records end

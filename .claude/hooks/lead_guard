@@ -24,14 +24,16 @@
 #     group does not. A cd may fail, so after `;` or a newline both the
 #     old and the new directory count, and after `&&` only the new one.
 # - Unknown. The hook does not guess, and blocks closed:
-#   - a word with an expansion is judged by its literal rest;
+#   - a word with an expansion is judged by its literal rest; a -c script
+#     or eval text with an expansion is such a word, so its literal rest
+#     is checked in turn;
 #   - after a cd to an unknown target, or a cd inside an if, a case, a
 #     loop or a function, relative words are judged against the
 #     repository root, by their literal rest;
-#   - a shell that runs a script the hook cannot get exactly (a pipe from
-#     any other command, an expansion in the producer's words or in a -c
-#     script, a file on standard input, eval of an expansion) is blocked
-#     with its own message.
+#   - a shell that reads, on standard input, a script the hook cannot get
+#     exactly (a pipe from any other command, an expansion in the
+#     producer's words or in a heredoc fed to it, a file) is blocked with
+#     its own message.
 # - Not run. A shell with -n or -o noexec runs nothing, so its input is not
 #   judged; the commands that feed it still are.
 # A script that the hook gets exactly but shfmt cannot parse, a missing
