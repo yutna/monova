@@ -268,7 +268,7 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
       bash("checkout form 2 allows a detached revision after git -C with an expansion",
            %q(git -C "$W" checkout -q --detach origin/test/241-ref), 0),
       bash("checkout form 3 allows a detached revision that a fetch in the same command brings",
-           %(cd #{branch_repo} && git fetch -q origin && git checkout -q --detach origin/test/241-fetched-later), 0),
+           %(cd #{root} && git fetch -q origin && git checkout -q --detach origin/test/241-fetched-later), 0),
       bash("checkout start point allows -b with a revision after cd to an unknown directory",
            %q(cd "$W" && git checkout -b test/241-new origin/main), 0),
       bash("checkout form 1 blocks a path after -- after cd to an unknown directory",
