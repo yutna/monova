@@ -237,7 +237,8 @@ shfmt's syntax tree, under one contract that its header states in full:
   text and the output of `echo`, `printf` or `cat` with literal words,
   which bash itself computes; relative paths after the command's own
   literal `cd`, `pushd` and `popd`, scoped as the shell scopes them;
-  `git checkout` operands by git's syntax, with git asked about a bare
+  `git checkout` operands by git's syntax for the options the hook
+  names, each written as its own word, with git asked about a bare
   first operand in git's directory, or in the repository root when that
   directory is unknown or missing.
 - **Unknown.** It blocks closed on what it cannot know: a word with an
@@ -245,7 +246,14 @@ shfmt's syntax tree, under one contract that its header states in full:
   literal rest, and so is a relative word after a `cd` to an unknown
   target; a bare checkout operand that git cannot resolve is a path; a
   shell that reads a script on standard input that the hook cannot get
-  exactly is blocked with its own message.
+  exactly is blocked with its own message. An option that the header
+  does not name is read by position: its value, also one inside a
+  short-option cluster, is an operand, and it never makes a checkout's
+  first operand a revision. A table of every command's options would be
+  one more hand-written parser (§7), so the hook names no more of them;
+  the header gives a spelling for each blocked form. One form is open: an
+  option value after a copy's target hides the target, and such shell
+  writes stay with review (the table above).
 - **Not run.** A shell with `-n` runs nothing, so its input is not
   judged.
 
