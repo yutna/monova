@@ -228,3 +228,49 @@ under repair. Two v0.10.0 inputs follow: the Dev Container's python3
 and the Dockerfile comment that names it (the implementer's file), and
 writes the hook never listed (interpreter one-liners, `git stash`,
 `reset` and `merge`), which stay a review row in §10.
+
+## 2026-12-03 — v0.9.0 — #223 (lead_guard judges what the shell runs)
+
+**What happened.** The third v0.9.0 gate found two more `lead_guard`
+defects, one day after #218 rebuilt the hook on shfmt's syntax tree. It
+blocked the lead's own review command, `printf '%s' $'…' | bash -n`,
+because it rebuilt the text piped to the shell by joining the raw words
+of `printf`, format string included. It also resolved every relative
+path against its own working directory, so
+`cd /tmp/gate && mkdir -p engines/x` blocked the gate, while
+`cd engines/core/app/models && sed -i … user.rb` passed. The hook had
+findings in gates 1, 2 and 3, so the redesign rule in protocol §7 fired
+a second time.
+
+**Root cause.** Each fix replaced the layer that the last finding named
+and kept the layers around it. #207 swapped a regular expression for
+`shlex`, and #218 swapped `shlex` for shfmt. Both kept two hand-written
+guesses on top of the parser: the text that a shell receives, and the
+directory that a relative path means. Each gate then found the next
+input that those guesses got wrong, in both directions, so patching one
+input class at a time could not converge. The parser was never the
+whole guard; the guesses were part of it.
+
+**What changed.** The hook now follows one contract, stated in its
+header and in protocol §10. Exact: it judges literal words, `$'…'` text
+and the output of `echo`, `printf` or `cat` with literal words, which
+bash computes from tree nodes that shfmt prints back (no expansion can
+run), and relative paths after the command's own literal `cd`, `pushd`
+and `popd`, walked in order and scoped as bash scopes them. Unknown: it
+blocks closed, and a script it cannot get exactly has its own message.
+Not run: a shell with `-n` is not judged. The `..` walk became an
+ordered walk over statements, because a working directory needs order
+and scope. The first replay caught a class drawn too wide: blocking
+every `-c` script and `eval` text with an expansion would have blocked
+15 allowed lead and gate commands, 14 of them an `eval` of a command
+substitution such as `eval "$(mise env -s bash)"`. Those are words with
+an expansion, so the hook judges them by
+their literal rest, and only a script on a shell's standard input that
+the hook cannot get exactly is blocked.
+
+**Protocol feedback.** When a guard draws its third finding, write down
+the contract it is meant to keep before writing any code, and judge
+every layer against it, not only the layer the finding names. The
+replay of every historic lead and gate command, run on `main` and on the
+branch, is the evidence that a redesign blocks no read-only command; it
+belongs in every guard redesign.
