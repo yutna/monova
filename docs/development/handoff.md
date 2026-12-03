@@ -165,9 +165,10 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   Open, left to review.
 - v0.10.0 is the current milestone; its scope froze with its first
   merge. Closed: #227 (the token spec), #228, #229, #230 (the opaque
-  token value), #231 (machine clients), #232 (tokens) and #242. Open,
-  for the implementer: #233 (pull request #265), #234, #235, #236,
-  #237, #238, #246 and #248.
+  token value), #231 (machine clients), #232 (tokens), #233 (the
+  token lookup function, #265) and #242. Open, for the implementer:
+  #234 (with the implementer, draft #268), #235, #236, #237, #238,
+  #246 and #248.
 - A note that binds a future issue: the sign-in endpoint must handle a
   non-string email (`User.email_digest` raises on it). #230 carries
   the same note for the token parser; no v0.10.0 issue adds sign-in.
@@ -180,9 +181,9 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.10.0: review #265 (#233), then dispatch the open
-   implementer issues in order, run the gate, bump `VERSION` and close
-   the milestone.
+1. Finish v0.10.0: review #268 (#234) once it is ready, then dispatch
+   the open implementer issues in order, run the gate, bump `VERSION`
+   and close the milestone.
 2. Plan v0.11.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
    - issues filed with no milestone: #267 (below), #253 (the token
