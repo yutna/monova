@@ -124,8 +124,9 @@ When every issue in a milestone is closed:
    An issue closed as not planned (a duplicate or a dropped item) counts
    as closed, provided a comment on it links the issue or pull request
    that covers it, or says why it was dropped.
-3. When the gate passes, the lead updates `VERSION` through a pull
-   request and closes the milestone, which publishes the release.
+3. When the gate passes, the lead files an issue to update `VERSION`,
+   the implementer's pull request changes the file, and after it merges
+   the lead closes the milestone, which publishes the release.
 
 ### Finding admission
 

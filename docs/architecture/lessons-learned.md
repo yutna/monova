@@ -306,3 +306,49 @@ state must recreate that state: every ref, directory and file that the
 historic commands named. Before labelling a replay row, read the
 command. A label taken from the verdict ("checks out a path") only
 repeats the bug the replay is meant to find.
+
+## 2026-12-03 — v0.9.0 — #226 (GitHub blocked `pull_request_target`)
+
+**What happened.** Between 2026-12-02 22:10 and 22:55 UTC, GitHub
+began restricting the `pull_request_target` trigger on public
+repositories by default. The required check `pr-check / check` runs
+on that trigger, so every run on #225 ended in `startup_failure` with
+no jobs, and no pull request could merge. The loop saw no change on
+GitHub rather than a failed check, and the driver paused after three
+idle runs. `yutna/rafelo`'s `pr-check`, which calls the same oss-kit
+workflow, failed the same way.
+
+**Root cause.** A GitHub default changed. Nothing in either repository
+changed. The oss-kit workflow never checks out the pull request's
+code; it uses `pull_request_target` only so that its token can write on
+pull requests from forks.
+
+**What changed.** The owner chose option 1 in #226: a repository
+Actions policy on `yutna/monova` only (ID 20697, "allow
+pull_request_target for pr-check"). It applies only to
+`.github/workflows/pr-check.yml` and allows only `pull_request_target`.
+Inspect it with `GET /repos/yutna/monova/actions/policies`, and undo it
+with `DELETE /repos/yutna/monova/actions/policies/20697`. `yutna/rafelo`
+was left unchanged. After the change, `pr-check` passed on #225 and
+`ci.yml` was unaffected.
+
+**Protocol feedback.** A required check that never starts looks like
+an idle loop, not a red check. When a pull request is green except for
+a required check with no run, read the run's annotation before waiting
+for another tick. The retrospective after the major release should
+check Rafelo, which this decision left unchanged.
+
+## 2026-12-03 — v0.10.0 — #228 (DATA-11 row left at `review`)
+
+**What happened.** #198 shipped core's data-class spec and its canary,
+but the DATA-11 row in `12_enforcement.md` stayed at `review` through
+three v0.9.0 gates, each of which carried it as S3.
+
+**Root cause.** The "Moving a row" rule in `12_enforcement.md` puts the
+change in the pull request that adds the tool. Only the lead edits that
+file, so the lead has to add the change before merging the
+implementer's pull request, and the review of #198 missed it.
+
+**Protocol feedback.** When the review of a pull request that adds a
+guard and its canary finds that its row still reads `review`, the lead
+moves the row in that pull request before it merges.
