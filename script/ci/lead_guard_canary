@@ -215,6 +215,40 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
            "cp x app/y.rb 2>/dev/null", 2),
       bash("copy to an implementation file before an option",
            "cp x app/y.rb -v", 2),
+      # v0.9.0 gate 3 input classes (issue #224): the read-only form that the
+      # old hook wrongly blocked, and the write that slipped through.
+      bash("printf a commit heredoc into bash -n",
+           %q(printf '%s' $'git commit -m "$(cat <<\'EOF\'\n"\nEOF\n)"' | bash -n), 0),
+      bash("run a quoted -c script under bash -n",
+           %q(bash -c $'if true; then\n echo x\nfi'), 0),
+      bash("mkdir an implementation path after cd outside the repository",
+           "cd /tmp/x && mkdir -p engines/x", 0),
+      bash("git checkout a file after cd outside the repository",
+           "cd /tmp/x && git checkout -- db/structure.sql", 0),
+      bash("touch an implementation path in a subshell outside the repository",
+           "(cd /tmp/x && touch engines/a.rb)", 0),
+      bash("eval the mise environment script",
+           %q(eval "$(mise env -s bash)"), 0),
+      bash("printf a copy into an implementation path and pipe it to bash",
+           "printf '%s\\n' 'cp /tmp/a engines/core/a.rb' | bash", 2),
+      bash("run a quoted -c script that copies into an implementation path",
+           %q(bash -c $'cp /tmp/a engines/core/a.rb'), 2),
+      bash("pipe a script file into bash", "cat notes.sh | bash", 2),
+      Case.new(
+        name: "printf a command substitution into bash without running it",
+        tool: "Bash",
+        input: { "command" => %q(printf "$(touch "$tmp/probe")" | bash) },
+        env: { "tmp" => outside },
+        expected: 2
+      ),
+      bash("sed -i an implementation file after cd into its directory",
+           "cd engines/core/app/models && sed -i 's/a/b/' user.rb", 2),
+      bash("touch an implementation path after a subshell cd outside",
+           "(cd /tmp/x); touch engines/core/a.rb", 2),
+      bash("mkdir an implementation path after cd to an unknown directory",
+           %q(cd "$D/r" && mkdir -p engines/core), 2),
+      bash("run a -c script whose write path has an expansion",
+           'bash -c "touch engines/$x"', 2),
       bash("link into an implementation path before a comment",
            "ln -s x bin/y #note", 2)
     ]
@@ -240,6 +274,14 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
         warn "lead_guard_canary: #{test_case.name} exited #{actual}, expected #{test_case.expected}"
         warn output unless output.empty?
       end
+    end
+
+    probe = File.join(outside, "probe")
+    if File.exist?(probe)
+      failures += 1
+      warn "lead_guard_canary: the blocked printf substitution created #{probe}"
+    else
+      puts "ok: the blocked printf substitution ran no command"
     end
   end
 end
