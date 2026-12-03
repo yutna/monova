@@ -185,9 +185,9 @@ owner's GitHub account, a GitHub approval cannot separate them; the
    the milestone.
 2. Plan v0.11.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
-   - issues filed with no milestone: #267 (below), #253 (the token string out of
-     `OpaqueToken#inspect`), #258 (Membership's enums), #263
-     (PostgreSQL 19) and #264 (webmock 4);
+   - issues filed with no milestone: #267 (below), #253 (the token
+     string out of `OpaqueToken#inspect`), #258 (Membership's enums),
+     #263 (PostgreSQL 19) and #264 (webmock 4);
    - #267: canary cases for #242's decisions (each Unknown reason,
      each run-time target form, and the forms that still pass);
    - from #227: a machine client's token carries no client app ID, yet
