@@ -185,6 +185,10 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 3. Work v0.10.0: #227 (the token spec) before #230 to #234, and the
    other lead issues (#228, #229, #242) in order. Plan v0.11.0 only
    when v0.10.0 is the current milestone; never plan further ahead.
+4. A v0.11.0 planning input from #227: a machine client's token
+   carries no client app ID, yet SEC-02's per-client limit and the
+   OPS-02 and OPS-03 context still key on the client app ID. Say what
+   they use for a machine client.
 
 ## After the major release
 

@@ -165,8 +165,9 @@ endpoint has one is reviewed.
 - DATA-03: the catalog spec checks each table's forced AUTH-09 policy
   and rejects any other policy but AUTH-07's lookup policy. A view that
   reads a tenant-owned table must be `security_invoker`, and a
-  materialized view must not read one. Foreign tables, `SECURITY DEFINER`
-  functions and schemas other than `public` are reviewed.
+  materialized view must not read one. Unique indexes, foreign tables,
+  `SECURITY DEFINER` functions and schemas other than `public` are
+  reviewed.
 - DATA-05: a safe operation wrapped in `safety_assured` is reviewed.
   The `strong_migrations` canary runs in `bin/ci` only; GitHub CI
   covers the same rejection with the replay check's canary.
