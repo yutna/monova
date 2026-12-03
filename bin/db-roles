@@ -57,6 +57,7 @@ DATABASES = %w[
 
 GRANTS = [
   "GRANT USAGE ON SCHEMA public TO monova_app",
+  "GRANT CREATE ON SCHEMA public TO monova_auth",
   "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO monova_app",
   "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO monova_app",
   "ALTER DEFAULT PRIVILEGES FOR ROLE monova_migrator IN SCHEMA public " \
@@ -229,6 +230,75 @@ def default_privileges?(connection, object_type, privileges)
   SQL
 end
 
+def auth_schema_create?(connection)
+  connection.exec_params(
+    "SELECT has_schema_privilege('monova_auth', 'public', 'CREATE')"
+  ).getvalue(0, 0) == "t"
+end
+
+def table_exists?(connection, name)
+  connection.exec_params("SELECT to_regclass($1) IS NOT NULL", [ name ]).getvalue(0, 0) == "t"
+end
+
+def auth_can_select?(connection, table)
+  connection.exec_params("SELECT has_table_privilege('monova_auth', $1, 'SELECT')", [ table ])
+    .getvalue(0, 0) == "t"
+end
+
+# AUTH-07, DATA-01: the function's owner, whether PUBLIC still has EXECUTE
+# (proacl NULL means every default privilege, including PUBLIC's), and
+# whether monova_app holds an explicit EXECUTE grant. Returns nil when the
+# function does not exist yet.
+def function_privileges(connection, signature)
+  connection.exec_params(<<~SQL, [ signature ]).first
+    SELECT pg_get_userbyid(proc.proowner) AS owner,
+           proc.proacl IS NULL OR EXISTS (
+             SELECT 1
+             FROM aclexplode(proc.proacl) acl
+             WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
+           ) AS public_can_execute,
+           EXISTS (
+             SELECT 1
+             FROM aclexplode(proc.proacl) acl
+             JOIN pg_roles grantee ON grantee.oid = acl.grantee
+             WHERE grantee.rolname = 'monova_app' AND acl.privilege_type = 'EXECUTE'
+           ) AS app_can_execute
+    FROM pg_proc proc
+    WHERE proc.oid = to_regprocedure($1)
+  SQL
+end
+
+# AUTH-07, DATA-01, DATA-02: applies the lookup function's owner and EXECUTE
+# grants, and the authentication role's SELECT on the token table, on an
+# existing database. Each statement waits for its object, so a database that
+# has not run the migration yet is left alone.
+def apply_auth_lookup_privileges(connection, database, changes)
+  function = "public.core_token_by_digest(text)"
+  statements = []
+
+  if table_exists?(connection, "public.core_tokens") &&
+     !auth_can_select?(connection, "public.core_tokens")
+    statements << "GRANT SELECT ON public.core_tokens TO monova_auth"
+  end
+
+  privileges = function_privileges(connection, function)
+  if privileges
+    if privileges["owner"] != "monova_auth"
+      statements << "ALTER FUNCTION #{function} OWNER TO monova_auth"
+    end
+
+    if privileges["public_can_execute"] == "t" || privileges["app_can_execute"] != "t"
+      statements << "REVOKE ALL ON FUNCTION #{function} FROM PUBLIC"
+      statements << "GRANT EXECUTE ON FUNCTION #{function} TO monova_app"
+    end
+  end
+
+  return if statements.empty?
+
+  statements.each { |statement| connection.exec(statement) }
+  changes << "applied the authentication lookup privileges in #{database}"
+end
+
 OBJECT_KEYWORDS = {
   "r" => "TABLE",
   "p" => "TABLE",
@@ -286,10 +356,14 @@ def apply_grants(connection, database, changes)
   missing << "sequence privileges" if sequences_need_grants?(connection)
   missing << "default table privileges" unless default_privileges?(connection, "r", %w[SELECT INSERT UPDATE DELETE])
   missing << "default sequence privileges" unless default_privileges?(connection, "S", %w[USAGE SELECT])
-  return if missing.empty?
+  missing << "monova_auth schema create" unless auth_schema_create?(connection)
 
-  GRANTS.each { |statement| connection.exec(statement) }
-  changes << "granted #{missing.join(', ')} in #{database}"
+  unless missing.empty?
+    GRANTS.each { |statement| connection.exec(statement) }
+    changes << "granted #{missing.join(', ')} in #{database}"
+  end
+
+  apply_auth_lookup_privileges(connection, database, changes)
 end
 
 def run
