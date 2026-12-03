@@ -82,6 +82,35 @@ CREATE TABLE public.core_tenants (
 
 
 --
+-- Name: core_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.core_tokens (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    tenant_id uuid DEFAULT (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid NOT NULL,
+    token_digest text NOT NULL,
+    kind text NOT NULL,
+    user_id uuid,
+    machine_client_id uuid,
+    client_app_id text,
+    family_id uuid,
+    scopes text[] DEFAULT '{}'::text[] NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    revoked_at timestamp(6) with time zone,
+    last_used_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT core_tokens_exactly_one_principal CHECK ((num_nonnulls(user_id, machine_client_id) = 1)),
+    CONSTRAINT core_tokens_kind_allowed CHECK ((kind = ANY (ARRAY['access'::text, 'refresh'::text]))),
+    CONSTRAINT core_tokens_machine_client_details CHECK (((machine_client_id IS NULL) OR ((client_app_id IS NULL) AND (family_id IS NULL)))),
+    CONSTRAINT core_tokens_refresh_is_user CHECK (((kind <> 'refresh'::text) OR (user_id IS NOT NULL))),
+    CONSTRAINT core_tokens_user_details CHECK (((user_id IS NULL) OR ((client_app_id IS NOT NULL) AND (family_id IS NOT NULL))))
+);
+
+ALTER TABLE ONLY public.core_tokens FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: core_users; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -137,6 +166,14 @@ ALTER TABLE ONLY public.core_tenants
 
 
 --
+-- Name: core_tokens core_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.core_tokens
+    ADD CONSTRAINT core_tokens_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: core_users core_users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -181,6 +218,27 @@ CREATE UNIQUE INDEX index_core_memberships_on_tenant_id_and_user_id ON public.co
 
 
 --
+-- Name: index_core_tokens_on_tenant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_core_tokens_on_tenant_id ON public.core_tokens USING btree (tenant_id);
+
+
+--
+-- Name: index_core_tokens_on_tenant_id_and_family_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_core_tokens_on_tenant_id_and_family_id ON public.core_tokens USING btree (tenant_id, family_id);
+
+
+--
+-- Name: index_core_tokens_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_core_tokens_on_token_digest ON public.core_tokens USING btree (token_digest);
+
+
+--
 -- Name: index_core_users_on_email_digest; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -193,6 +251,14 @@ CREATE UNIQUE INDEX index_core_users_on_email_digest ON public.core_users USING 
 
 ALTER TABLE ONLY public.core_machine_clients
     ADD CONSTRAINT fk_rails_24159cae3c FOREIGN KEY (owner_membership_id) REFERENCES public.core_memberships(id) ON DELETE SET NULL;
+
+
+--
+-- Name: core_tokens fk_rails_3186ed4b2a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.core_tokens
+    ADD CONSTRAINT fk_rails_3186ed4b2a FOREIGN KEY (tenant_id) REFERENCES public.core_tenants(id);
 
 
 --
@@ -220,6 +286,22 @@ ALTER TABLE ONLY public.core_machine_clients
 
 
 --
+-- Name: core_tokens fk_rails_8dc0b4ecd1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.core_tokens
+    ADD CONSTRAINT fk_rails_8dc0b4ecd1 FOREIGN KEY (machine_client_id) REFERENCES public.core_machine_clients(id);
+
+
+--
+-- Name: core_tokens fk_rails_e91440ebed; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.core_tokens
+    ADD CONSTRAINT fk_rails_e91440ebed FOREIGN KEY (user_id) REFERENCES public.core_users(id);
+
+
+--
 -- Name: core_machine_clients; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -230,6 +312,12 @@ ALTER TABLE public.core_machine_clients ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.core_memberships ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: core_tokens; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.core_tokens ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: core_machine_clients tenant_isolation; Type: POLICY; Schema: public; Owner: -
@@ -246,12 +334,20 @@ CREATE POLICY tenant_isolation ON public.core_memberships USING ((tenant_id = (N
 
 
 --
+-- Name: core_tokens tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.core_tokens USING ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)) WITH CHECK ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid));
+
+
+--
 -- PostgreSQL database dump complete
 --
 
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261203100000'),
 ('20261203090000'),
 ('20261128100000'),
 ('20261128090000'),

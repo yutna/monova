@@ -36,3 +36,18 @@ core_machine_clients:
   revoked_at: internal
   created_at: internal
   updated_at: internal
+core_tokens:
+  id: internal
+  tenant_id: internal
+  token_digest: secret
+  kind: public
+  user_id: internal
+  machine_client_id: internal
+  client_app_id: internal
+  family_id: internal
+  scopes: public
+  expires_at: internal
+  revoked_at: internal
+  last_used_at: internal
+  created_at: internal
+  updated_at: internal
