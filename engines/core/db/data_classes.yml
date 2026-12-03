@@ -23,3 +23,16 @@ core_memberships:
   status: public
   created_at: internal
   updated_at: internal
+core_machine_clients:
+  id: internal
+  tenant_id: internal
+  client_id: internal
+  name: internal
+  secret_digest: secret
+  previous_secret_digest: secret
+  previous_secret_expires_at: internal
+  scopes: public
+  owner_membership_id: internal
+  revoked_at: internal
+  created_at: internal
+  updated_at: internal

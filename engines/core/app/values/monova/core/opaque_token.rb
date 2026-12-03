@@ -5,11 +5,18 @@ require "securerandom"
 
 module Monova
   module Core
-    # AUTH-01: an access or refresh token is a fixed, recognisable prefix
-    # followed by at least 32 random bytes in base58. Core stores only the
-    # keyed digest, so the token string appears once and is never logged.
+    # AUTH-01, AUTH-02: an access or refresh token, a machine client's
+    # public ID and its secret are a fixed, recognisable prefix followed by
+    # at least 32 random bytes in base58. A token or a secret is stored only
+    # as its keyed digest, so its string appears once and is never logged;
+    # the client ID is public and stored as it is.
     class OpaqueToken < Data.define(:kind, :value)
-      PREFIXES = { access: "monova_at_", refresh: "monova_rt_" }.freeze
+      PREFIXES = {
+        access: "monova_at_",
+        refresh: "monova_rt_",
+        machine_client: "monova_mc_",
+        client_secret: "monova_cs_"
+      }.freeze
 
       # The Bitcoin base58 alphabet: no 0, O, I or l, so a scanner or a
       # reader cannot confuse the characters.

@@ -27,6 +27,29 @@ CREATE TABLE public.ar_internal_metadata (
 
 
 --
+-- Name: core_machine_clients; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.core_machine_clients (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    tenant_id uuid DEFAULT (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid NOT NULL,
+    client_id text NOT NULL,
+    name text NOT NULL,
+    secret_digest text NOT NULL,
+    previous_secret_digest text,
+    previous_secret_expires_at timestamp(6) with time zone,
+    scopes text[] DEFAULT '{}'::text[] NOT NULL,
+    owner_membership_id uuid,
+    revoked_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT core_machine_clients_previous_secret_pair CHECK (((previous_secret_digest IS NULL) = (previous_secret_expires_at IS NULL)))
+);
+
+ALTER TABLE ONLY public.core_machine_clients FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: core_memberships; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -90,6 +113,14 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 
 --
+-- Name: core_machine_clients core_machine_clients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.core_machine_clients
+    ADD CONSTRAINT core_machine_clients_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: core_memberships core_memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -122,6 +153,20 @@ ALTER TABLE ONLY public.schema_migrations
 
 
 --
+-- Name: index_core_machine_clients_on_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_core_machine_clients_on_client_id ON public.core_machine_clients USING btree (client_id);
+
+
+--
+-- Name: index_core_machine_clients_on_tenant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_core_machine_clients_on_tenant_id ON public.core_machine_clients USING btree (tenant_id);
+
+
+--
 -- Name: index_core_memberships_on_tenant_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -143,6 +188,14 @@ CREATE UNIQUE INDEX index_core_users_on_email_digest ON public.core_users USING 
 
 
 --
+-- Name: core_machine_clients fk_rails_24159cae3c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.core_machine_clients
+    ADD CONSTRAINT fk_rails_24159cae3c FOREIGN KEY (owner_membership_id) REFERENCES public.core_memberships(id) ON DELETE SET NULL;
+
+
+--
 -- Name: core_memberships fk_rails_53826ef69d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -159,10 +212,31 @@ ALTER TABLE ONLY public.core_memberships
 
 
 --
+-- Name: core_machine_clients fk_rails_7a251c150c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.core_machine_clients
+    ADD CONSTRAINT fk_rails_7a251c150c FOREIGN KEY (tenant_id) REFERENCES public.core_tenants(id);
+
+
+--
+-- Name: core_machine_clients; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.core_machine_clients ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: core_memberships; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.core_memberships ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: core_machine_clients tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.core_machine_clients USING ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)) WITH CHECK ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid));
+
 
 --
 -- Name: core_memberships tenant_isolation; Type: POLICY; Schema: public; Owner: -
@@ -178,6 +252,7 @@ CREATE POLICY tenant_isolation ON public.core_memberships USING ((tenant_id = (N
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261203090000'),
 ('20261128100000'),
 ('20261128090000'),
 ('20261127090000');
