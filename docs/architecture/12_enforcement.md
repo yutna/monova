@@ -39,13 +39,17 @@ decision, never in the pull request that would profit from it.
 ### Today
 
 The template ships the kernel engine `core` and no domain or product
-engine yet; its RSpec suite covers the health check, the database roles
-(DATA-01), the engine, the tenancy helpers and the DATA-03 catalog
-check. Packwerk enforces the package graph, so ARCH-02, ARCH-04,
-ARCH-05, ARCH-06 and WF-03 are `enforced`. `strong_migrations` and the
-migration replay check make DATA-04 and DATA-05 `enforced`, and core's
-catalog spec makes DATA-03 `kernel`. Every other rule below is `review`
-today. The tools CI runs now are:
+engine yet. Core holds the base record, the `core_tenants`,
+`core_users` and `core_memberships` tables, the tenancy helper, the
+tenant policy helper with `TenantOwned`, and the opaque token value.
+Its RSpec suite covers them, the health check, the database roles
+(DATA-01), the parameter filter and core's two catalog checks. Packwerk
+enforces the package graph, so ARCH-02, ARCH-04, ARCH-05 and ARCH-06
+are `enforced`, and the ruleset check makes WF-03 `enforced`.
+`strong_migrations` and the migration replay check make DATA-04 and
+DATA-05 `enforced`, and core's catalog specs make DATA-03 and DATA-11
+`kernel`. Every other rule below is `review` today. The tools CI runs
+now are:
 
 | Tool | Checks | Canary |
 | --- | --- | --- |
@@ -54,6 +58,7 @@ today. The tools CI runs now are:
 | `bundler-audit` | Gems with known advisories (SEC-08) | none |
 | RSpec (`bin/rspec`) | The application's and engines' specs | none |
 | Core's catalog spec (RSpec) | Forced policy per tenant table (DATA-03) | yes |
+| Core's data-class spec (RSpec) | A data class per column (DATA-11) | yes |
 | `strong_migrations` | Unsafe migrations, `check_down` (DATA-05) | yes |
 | `migration_replay_check` | Replay, schema diff, rollback (DATA-04, 05) | yes |
 | `db:seed:replant` (test) | Seeds load on an empty database | none |
@@ -155,7 +160,7 @@ endpoint has one is reviewed.
 | DATA-08 | Core's table helper, `uuidv7()` default | kernel | review |
 | DATA-09 | Core's money value object | kernel | review |
 | DATA-10 | Core's `timestamptz`; RuboCop Rails cops | kernel | review |
-| DATA-11 | Kernel spec: data classes vs structure | kernel | review |
+| DATA-11 | Kernel spec: data classes vs structure | kernel | kernel |
 | DATA-12 | — | review | review |
 | DATA-13 | Kernel spec: filtered values not logged | kernel | review |
 | DATA-14 | Core's audit table and grants | kernel | review |
@@ -172,6 +177,9 @@ endpoint has one is reviewed.
   The `strong_migrations` canary runs in `bin/ci` only; GitHub CI
   covers the same rejection with the replay check's canary.
 - DATA-10: the RuboCop part becomes `enforced` with its own canary.
+- DATA-11: the data-class spec checks that every column has one of the
+  five classes. Whether a class fits the data, and the rule's limits on
+  copying `personal` columns, are reviewed.
 
 ### Domain
 
