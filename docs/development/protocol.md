@@ -229,6 +229,22 @@ a canary that proves it fails when it should.
 The `lead_guard` hook runs only while the project settings are in
 effect: an uncommitted `.claude/settings.local.json` can turn it off,
 and CI cannot see that file, so the gate still reads the lead's diffs.
+`lead_guard` judges a Bash command as bash will run it, read from
+shfmt's syntax tree, under one contract that its header states in full:
+
+- **Exact.** It judges what it can know exactly: literal words; `$'…'`
+  text and the output of `echo`, `printf` or `cat` with literal words,
+  which bash itself computes; relative paths after the command's own
+  literal `cd`, `pushd` and `popd`, scoped as the shell scopes them.
+- **Unknown.** It blocks closed on what it cannot know: a word with an
+  expansion is judged by its literal rest, and so is a relative word
+  after a `cd` to an unknown target; a shell that runs a script the hook
+  cannot get exactly is blocked with its own message.
+- **Not run.** A shell with `-n` runs nothing, so its input is not
+  judged.
+
+A new finding on the hook is fixed inside this contract, not with a rule
+for one more input.
 The `main` ruleset lives in GitHub; `script/ci/ruleset_check` reads it
 in CI and fails when it drifts, and its `--canary` mode is the canary.
 

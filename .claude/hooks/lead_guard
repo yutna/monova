@@ -3,10 +3,41 @@
 # control files and docs inside this repository; implementation files belong
 # to the OpenCode implementer (docs/development/protocol.md §3, §10).
 # Exit 2 blocks the tool call and shows the message to the lead.
-# A Bash command is parsed by shfmt (pinned in mise.toml) into its syntax
-# tree, and lead_guard.jq reads redirects, commands in command position and
-# scripts fed to a shell from that tree: quoted text and heredoc bodies are
-# data. When shfmt is missing or cannot parse the command, the hook blocks.
+#
+# A Bash command is judged as bash will run it, read from the syntax tree
+# that shfmt (pinned in mise.toml) prints; lead_guard.jq walks the tree in
+# order. The hook never judges a hand-made rebuild of the command. The
+# contract:
+#
+# - Exact. The hook judges what it can know exactly:
+#   - literal parts of the tree; quoted text and heredoc bodies are data;
+#   - `$'…'` text, and the output of echo, printf, or cat reading only its
+#     standard input, when every word is literal. bash computes this text:
+#     the hook prints those tree nodes with `shfmt --from-json` and runs
+#     them in a bash with no startup files, no globbing, no brace
+#     expansion and a scrubbed environment. With no expansion in the
+#     words, nothing else can run;
+#   - relative paths, resolved against the directory that the command's
+#     own literal cd, pushd and popd leave, in order. A subshell, a
+#     command or process substitution, each side of a pipe, a background
+#     command and a nested shell keep their changes to themselves; a { }
+#     group does not. A cd may fail, so after `;` or a newline both the
+#     old and the new directory count, and after `&&` only the new one.
+# - Unknown. The hook does not guess, and blocks closed:
+#   - a word with an expansion is judged by its literal rest;
+#   - after a cd to an unknown target, or a cd inside an if, a case, a
+#     loop or a function, relative words are judged against the
+#     repository root, by their literal rest;
+#   - a shell that runs a script the hook cannot get exactly (a pipe from
+#     any other command, an expansion in the producer's words or in a -c
+#     script, a file on standard input, eval of an expansion) is blocked
+#     with its own message.
+# - Not run. A shell with -n or -o noexec runs nothing, so its input is not
+#   judged; the commands that feed it still are.
+# A script that the hook gets exactly but shfmt cannot parse, a missing
+# shfmt and a jq older than 1.7 block with "cannot read".
+# The hook reads commands as bash does. The lead's Bash tool may run zsh,
+# whose echo also expands backslash escapes; that difference is not judged.
 set -euo pipefail
 
 hooks="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,6 +58,12 @@ block() {
 unreadable() {
   printf 'lead_guard: cannot read this shell command: %s\n' "$1" >&2
   printf 'Close every quote, or write the text to a file outside the repository and pass the file.\n' >&2
+  exit 2
+}
+
+unknown_script() {
+  printf 'lead_guard: cannot see the script that this shell runs: %s\n' "$1" >&2
+  printf 'Give the shell literal text: a quoted heredoc or here-string, a quoted -c script, or echo, printf or cat with literal words.\n' >&2
   exit 2
 }
 
@@ -61,77 +98,134 @@ allowed_path() {
 }
 
 # True when a shell word names an implementation path inside the
-# repository or an implementation worktree. A path outside both, such as a
-# temporary directory, is never an implementation path.
+# repository or an implementation worktree, read relative to a directory
+# ($2; `?` when unknown, which means the repository root). A path outside
+# both, such as a temporary directory, is never an implementation path.
 impl_word() {
-  local w="$1"
-  w="${w#[\"\']}"; w="${w%[\"\']}"
+  local w="$1" dir="$2" p
   case "$w" in -*=*) w="${w#*=}" ;; esac
   [ -z "$w" ] && return 1
-  # A bare top-level directory, as in `cp x lib`, is a target too.
   case "$w" in
-    app | engines | config | db | lib | spec | test | bin | script | public | vendor) w="$w/" ;;
+    /*) ;;
+    *)
+      if [ "$dir" = "?" ]; then dir="$root"; fi
+      w="$dir/$w"
+      ;;
   esac
-  grep -Eq "$impl" <<<" $w" || return 1
-  [ -n "$(repo_path "$w")" ]
+  p="$(repo_path "$w")"
+  [ -n "$p" ] || return 1
+  # A bare top-level directory, as in `cp x lib`, is a target too.
+  case "$p" in
+    app | engines | config | db | lib | spec | test | bin | script | public | vendor) p="$p/" ;;
+  esac
+  grep -Eq "$impl" <<<" $p"
 }
 
 # True when a git checkout operand is an implementation path: it names one,
-# and git resolves it neither as a revision nor, as checkout's guess does,
-# as a remote-tracking branch.
+# and git, asked in its own directory ($1), resolves it neither as a
+# revision nor, as checkout's guess does, as a remote-tracking branch. In
+# an unknown directory git cannot be asked, so the path counts.
 checkout_path() {
-  local dir="$1" word="$2" path="$2"
-  case "$word" in
-    /*) ;;
-    *) [ -n "$dir" ] && path="$dir/$word" ;;
-  esac
-  impl_word "$path" || return 1
-  if git -C "${dir:-.}" rev-parse --verify --quiet --end-of-options "$word^{commit}" >/dev/null 2>&1; then
+  local dir="$1" word="$2"
+  impl_word "$word" "$dir" || return 1
+  if [ "$dir" = "?" ]; then return 0; fi
+  if git -C "$dir" rev-parse --verify --quiet --end-of-options "$word^{commit}" >/dev/null 2>&1; then
     return 1
   fi
-  [ -z "$(git -C "${dir:-.}" for-each-ref --count=1 --format='%(refname)' "refs/remotes/*/$word" 2>/dev/null)" ]
+  [ -z "$(git -C "$dir" for-each-ref --count=1 --format='%(refname)' "refs/remotes/*/$word" 2>/dev/null)" ]
 }
 
-# Checks one shell script: shfmt prints its syntax tree, and lead_guard.jq
-# prints NUL-separated pairs of a kind and a word with `end` last. No
-# output, or no `end`, means the reader did not run: block. A script that a
-# shell runs (`script`) is checked in turn, a few levels deep at most.
-# shfmt runs from the repository, so mise's shim finds the pin in mise.toml
-# from any working directory; the hook's own directory stays as it is,
-# because relative paths are resolved against it.
+# Prints what bash prints for the syntax tree in $1 (a shfmt File that
+# lead_guard.jq built from literal words only). shfmt prints the tree, and
+# a bash with no startup files, globbing or brace expansion runs it in a
+# scrubbed environment, from /, with no input, for 5 seconds at most.
+run_literal() {
+  local src
+  src="$(cd -- "$root" && shfmt -ln bash --from-json <<<"$1" 2>/dev/null)" || return 1
+  (
+    cd / &&
+      env -i PATH="$PATH" HOME="${HOME:-/}" LANG="${LANG:-C.UTF-8}" ${LC_ALL:+LC_ALL="$LC_ALL"} \
+        timeout 5 "$BASH" --norc --noprofile -f +B -c "$src" </dev/null 2>/dev/null
+  )
+}
+
+# Runs lead_guard.jq on the syntax tree in $tree with $values.
+read_tree() {
+  jq --raw-output0 --arg mode "$1" --arg start "$start" --argjson values "$values" \
+    -f "$hooks/lead_guard.jq" <<<"$tree" 2>/dev/null
+}
+
+# Checks one shell script ($1) that starts in directory $3 (`?` when
+# unknown). shfmt prints its syntax tree. lead_guard.jq first asks for the
+# text it needs from bash (requests), then prints NUL-separated triples of
+# a kind, a word and a directory with `end` last (records). No output, or
+# no `end`, means the reader did not run: block. A script that a shell runs
+# (`script`) is checked in turn, a few levels deep at most. shfmt runs from
+# the repository, so mise's shim finds the pin in mise.toml from any
+# working directory; the hook's own directory stays as it is.
 check_script() {
-  local text="$1" depth="$2" tree reason gitdir="" word i n
-  local -a records=()
+  local text="$1" depth="$2" start="$3" tree reason values='{}' parsed
+  local key file out kind word dir i n round
+  local -a records=() requests=()
   [ "$depth" -le 4 ] || unreadable "shell scripts are nested too deeply"
   if ! tree="$(cd -- "$root" && printf '%s' "$text" | shfmt -ln bash --to-json 2>/dev/null)"; then
     reason="$(cd -- "$root" && printf '%s' "$text" | shfmt -ln bash 2>&1 >/dev/null | head -n 1 || true)"
     unreadable "shfmt: ${reason:-it did not run}"
   fi
-  mapfile -d '' -t records < <(jq --raw-output0 -f "$hooks/lead_guard.jq" <<<"$tree" 2>/dev/null)
+  # Two rounds: the `$'…'` values first, then the text fed to shells.
+  for round in 1 2; do
+    mapfile -d '' -t requests < <(read_tree requests)
+    n="${#requests[@]}"
+    [ "$n" -eq 0 ] && break
+    [ $((n % 2)) -eq 0 ] || unreadable "the syntax tree reader printed an odd request"
+    for ((i = 0; i < n; i += 2)); do
+      key="${requests[i]}" file="${requests[i + 1]}"
+      case "$key" in
+        d*)
+          parsed="$(run_literal "$file" | jq -Rsc 'split("\u0000") | .[:-1]')" ||
+            unreadable "bash could not compute the \$'…' text"
+          values="$(jq -c --arg keys "${key#d}" --argjson texts "$parsed" '
+            ($keys | split(",") | map("d" + .)) as $k
+            | if ($k | length) != ($texts | length) then error("count")
+              else . + ([range(0; $k | length) | {key: $k[.], value: $texts[.]}] | from_entries) end
+          ' <<<"$values")" || unreadable "bash gave the wrong number of \$'…' texts"
+          ;;
+        p* | f*)
+          out="$(run_literal "$file")" ||
+            unknown_script "bash could not compute the text that the shell reads"
+          values="$(jq -c --arg k "$key" --arg v "$out" '.[$k] = $v' <<<"$values")"
+          ;;
+        *)
+          unreadable "the syntax tree reader printed an unknown request"
+          ;;
+      esac
+    done
+  done
+  mapfile -d '' -t records < <(read_tree records)
   n="${#records[@]}"
-  if [ "$n" -lt 2 ] || [ $((n % 2)) -ne 0 ] || [ "${records[n - 2]}" != end ]; then
+  if [ "$n" -lt 3 ] || [ $((n % 3)) -ne 0 ] || [ "${records[n - 3]}" != end ]; then
     unreadable "the syntax tree reader did not run (lead_guard needs jq 1.7 or later)"
   fi
-  for ((i = 0; i < n - 2; i += 2)); do
-    word="${records[i + 1]}"
-    case "${records[i]}" in
+  for ((i = 0; i < n - 3; i += 3)); do
+    kind="${records[i]}" word="${records[i + 1]}" dir="${records[i + 2]}"
+    case "$kind" in
       redirect)
-        impl_word "$word" && block "this shell command redirects into an implementation path"
+        impl_word "$word" "$dir" && block "this shell command redirects into an implementation path"
         ;;
       write)
-        impl_word "$word" && block "this shell command writes to an implementation path"
-        ;;
-      gitdir)
-        gitdir="$word"
+        impl_word "$word" "$dir" && block "this shell command writes to an implementation path"
         ;;
       revision)
-        checkout_path "$gitdir" "$word" && block "this shell command checks out an implementation path"
+        checkout_path "$dir" "$word" && block "this shell command checks out an implementation path"
         ;;
       generator)
         block "generators and dependency changes are implementation work ($word)"
         ;;
       script)
-        check_script "$word" $((depth + 1))
+        check_script "$word" $((depth + 1)) "$dir"
+        ;;
+      unknown)
+        unknown_script "$word"
         ;;
       *)
         unreadable "the syntax tree reader printed an unknown record"
@@ -154,7 +248,7 @@ case "$tool" in
     impl='(^|[[:space:]"'"'"'=/>])(app|engines|config|db|lib|spec|test|bin|script|public|vendor)/|(^|[[:space:]"'"'"'=/>])(Gemfile|Gemfile\.lock|package\.json|package-lock\.json|mise\.toml|Dockerfile|Rakefile|\.rubocop\.yml)([[:space:]"'"'"';|&)]|$)'
     command -v shfmt >/dev/null 2>&1 ||
       unreadable "shfmt is not on PATH (lead_guard needs the shfmt pinned in mise.toml)"
-    check_script "$cmd" 0
+    check_script "$cmd" 0 "$PWD"
     ;;
 esac
 exit 0
