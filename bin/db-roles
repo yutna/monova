@@ -268,29 +268,40 @@ def function_privileges(connection, signature)
   SQL
 end
 
-# AUTH-07, DATA-01, DATA-02: applies the lookup function's owner and EXECUTE
-# grants, and the authentication role's SELECT on the token table, on an
-# existing database. Each statement waits for its object, so a database that
-# has not run the migration yet is left alone.
+# AUTH-07, DATA-01, DATA-02: the one SELECT policy each lookup function reads
+# its table through, and the function owned by monova_auth that monova_app
+# executes before a tenant is known.
+AUTH_LOOKUPS = [
+  { table: "public.core_tokens", function: "public.core_token_by_digest(text)" },
+  { table: "public.core_machine_clients", function: "public.core_machine_client_by_client_id(text)" }
+].freeze
+
+# AUTH-07, DATA-01, DATA-02: applies each lookup function's owner and EXECUTE
+# grants, and the authentication role's SELECT on its table, on an existing
+# database. Each statement waits for its object, so a database that has not run
+# the migration yet is left alone.
 def apply_auth_lookup_privileges(connection, database, changes)
-  function = "public.core_token_by_digest(text)"
-  statements = []
+  statements = AUTH_LOOKUPS.flat_map do |lookup|
+    table, function = lookup.values_at(:table, :function)
+    statements = []
 
-  if table_exists?(connection, "public.core_tokens") &&
-     !auth_can_select?(connection, "public.core_tokens")
-    statements << "GRANT SELECT ON public.core_tokens TO monova_auth"
-  end
-
-  privileges = function_privileges(connection, function)
-  if privileges
-    if privileges["owner"] != "monova_auth"
-      statements << "ALTER FUNCTION #{function} OWNER TO monova_auth"
+    if table_exists?(connection, table) && !auth_can_select?(connection, table)
+      statements << "GRANT SELECT ON #{table} TO monova_auth"
     end
 
-    if privileges["public_can_execute"] == "t" || privileges["app_can_execute"] != "t"
-      statements << "REVOKE ALL ON FUNCTION #{function} FROM PUBLIC"
-      statements << "GRANT EXECUTE ON FUNCTION #{function} TO monova_app"
+    privileges = function_privileges(connection, function)
+    if privileges
+      if privileges["owner"] != "monova_auth"
+        statements << "ALTER FUNCTION #{function} OWNER TO monova_auth"
+      end
+
+      if privileges["public_can_execute"] == "t" || privileges["app_can_execute"] != "t"
+        statements << "REVOKE ALL ON FUNCTION #{function} FROM PUBLIC"
+        statements << "GRANT EXECUTE ON FUNCTION #{function} TO monova_app"
+      end
     end
+
+    statements
   end
 
   return if statements.empty?

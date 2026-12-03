@@ -27,6 +27,17 @@ module Monova
       validates :secret_digest, presence: true
       validate :previous_secret_pair
 
+      # AUTH-04, AUTH-07: finds a machine client by the client ID it presents
+      # before any tenant is known. The SECURITY DEFINER function behind it
+      # returns only the columns authentication needs, so the lookup needs no
+      # tenant. A value that is not a string, or a client ID that matches no
+      # row, answers nil.
+      def self.find_by_presented_client_id(value)
+        return unless value.is_a?(String)
+
+        find_by_sql([ "SELECT * FROM public.core_machine_client_by_client_id(?)", value ]).first
+      end
+
       # AUTH-02: returns a new plain secret and keeps the old digest valid
       # until the expiry the caller passes. No expiry means no overlap, which
       # is what a secret that may have leaked gets (SEC-07).

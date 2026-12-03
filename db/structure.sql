@@ -11,6 +11,28 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 --
+-- Name: core_machine_client_by_client_id(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.core_machine_client_by_client_id(presented_client_id text) RETURNS TABLE(id uuid, tenant_id uuid, client_id text, name text, secret_digest text, previous_secret_digest text, previous_secret_expires_at timestamp with time zone, scopes text[], revoked_at timestamp with time zone)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT machine_clients.id,
+         machine_clients.tenant_id,
+         machine_clients.client_id,
+         machine_clients.name,
+         machine_clients.secret_digest,
+         machine_clients.previous_secret_digest,
+         machine_clients.previous_secret_expires_at,
+         machine_clients.scopes,
+         machine_clients.revoked_at
+  FROM public.core_machine_clients AS machine_clients
+  WHERE machine_clients.client_id = presented_client_id
+$$;
+
+
+--
 -- Name: core_token_by_digest(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -326,6 +348,13 @@ ALTER TABLE ONLY public.core_tokens
 
 
 --
+-- Name: core_machine_clients auth_lookup; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY auth_lookup ON public.core_machine_clients FOR SELECT TO monova_auth USING (true);
+
+
+--
 -- Name: core_tokens auth_lookup; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -378,6 +407,7 @@ CREATE POLICY tenant_isolation ON public.core_tokens USING ((tenant_id = (NULLIF
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261203120000'),
 ('20261203110000'),
 ('20261203100000'),
 ('20261203090000'),
