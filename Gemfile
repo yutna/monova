@@ -38,7 +38,7 @@ group :development, :test do
   gem "brakeman", "8.1.1", require: false
   gem "bundler-audit", "0.9.3", require: false
   gem "rubocop-rails-omakase", "1.1.0", require: false
-  gem "rubocop-rspec", "3.10.2", require: false
+  gem "rubocop-rspec", "3.11.0", require: false
   gem "rubocop-rspec_rails", "2.33.0", require: false
   gem "rspec-rails", "8.1.0"
 
