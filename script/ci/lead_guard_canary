@@ -219,7 +219,7 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
       # old hook wrongly blocked, and the write that slipped through.
       bash("printf a commit heredoc into bash -n",
            %q(printf '%s' $'git commit -m "$(cat <<\'EOF\'\n"\nEOF\n)"' | bash -n), 0),
-      bash("run a quoted -c script under bash -n",
+      bash("run a quoted -c script whose body holds newlines",
            %q(bash -c $'if true; then\n echo x\nfi'), 0),
       bash("mkdir an implementation path after cd outside the repository",
            "cd /tmp/x && mkdir -p engines/x", 0),
