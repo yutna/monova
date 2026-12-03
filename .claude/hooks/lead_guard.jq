@@ -227,7 +227,8 @@ def generator:
     else empty end;
 
 # The non-option words of a list, skipping the values of the options
-# named in $takes.
+# named in $takes. Any other option's value, also one inside a short-option
+# cluster, stays an operand (lead_guard's header, Unknown).
 def operands($takes):
   . as $a
   | def go($i):
@@ -239,11 +240,14 @@ def operands($takes):
 
 # The records for a git invocation run in directory $d. Every `-C`
 # changes git's directory. checkout and restore follow git's own syntax
-# (`git help checkout`): after `--` every word is a path, and the rest of
-# checkout's operands after its first are paths too. checkout's first
-# operand is a revision by syntax, with no record, when `--` follows it
-# or when --detach, -b, -B or --orphan is given anywhere (git permutes
-# options): it is then the commit, the tree-ish or the start point.
+# (`git help checkout`) for the options named here, each written as its
+# own word; any other option is read by position (lead_guard's header,
+# Unknown). After `--` every word is a path, and the rest of checkout's
+# operands after its first are paths too. checkout's first operand is a
+# revision by syntax, with no record, when `--` follows it or when
+# --detach, -b, -B or --orphan is given anywhere as its own word (git
+# permutes options): it is then the commit, the tree-ish or the start
+# point.
 # Otherwise it is bare, and git decides at run time, so the hook asks git
 # (a `revision` record). restore takes only paths. switch takes no paths.
 def git_pairs($d):
@@ -282,7 +286,9 @@ def git_pairs($d):
 
 # The operands that a write command writes: every operand, the target of
 # a copy (all operands when a target directory option names it), the
-# files of an in-place edit, and dd's output file.
+# files of an in-place edit, and dd's output file. A copy's options are
+# not read otherwise: its target is its last word that is not an option
+# (lead_guard's header, Unknown).
 def writes:
   (.[0] | base) as $name
   | .[1:] as $args

@@ -23,12 +23,13 @@
 #     command and a nested shell keep their changes to themselves; a { }
 #     group does not. A cd may fail, so after `;` or a newline both the
 #     old and the new directory count, and after `&&` only the new one;
-#   - git checkout operands, by git's syntax: after `--`, or after the
-#     first operand, a word is a path; the first operand is a revision
-#     when `--` follows it or --detach, -b, -B or --orphan is given. A
-#     bare first operand is what git decides when it runs, so the hook
-#     asks git: in git's directory when it exists, otherwise in the
-#     repository root, whose refs every worktree shares.
+#   - git checkout operands, by git's syntax for the options the hook
+#     names: after `--`, or after the first operand, a word is a path;
+#     the first operand is a revision when `--` follows it or when
+#     --detach, -b, -B or --orphan is given as its own word. A bare first
+#     operand is what git decides when it runs, so the hook asks git: in
+#     git's directory when it exists, otherwise in the repository root,
+#     whose refs every worktree shares.
 # - Unknown. The hook does not guess, and blocks closed:
 #   - a word with an expansion is judged by its literal rest; a -c script
 #     or eval text with an expansion is such a word, so its literal rest
@@ -39,6 +40,22 @@
 #     about a bare checkout operand; so is a `git -C` with an expansion;
 #   - a bare checkout operand that git cannot resolve where it is asked
 #     is a path;
+#   - an option the hook does not name. It names only a wrapper's options
+#     that take a value, git's options before its subcommand, checkout's
+#     --detach, -b, -B and --orphan as their own words, and, for cp,
+#     install, ln and rsync, --target-directory or a short-option cluster
+#     holding t, which make every word a target. Any other option is read
+#     by position: its value, or a value inside a short-option cluster, is
+#     an operand (`touch -r <path>`, `git checkout -qb <branch>`), and it
+#     never makes checkout's first operand a revision (`-t`, `--track`).
+#     A table of every command's options would be one more hand-written
+#     parser (protocol §7), so a new option form is not a new rule. Spell
+#     such a call with the named options: split the cluster (`-q -b`), end
+#     the checkout's operands with `--` or use git switch, write rsync's
+#     --times in full, and copy into a directory operand instead of -t.
+#     One form is open, not closed: a copy's target is its last word that
+#     is not an option, so an option value written after the target hides
+#     it; protocol §10 leaves the shell writes the hook misses to review;
 #   - a shell that reads, on standard input, a script the hook cannot get
 #     exactly (a pipe from any other command, an expansion in the
 #     producer's words or in a heredoc fed to it, a file) is blocked with
