@@ -14,14 +14,12 @@ SET row_security = off;
 -- Name: core_machine_client_by_client_id(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.core_machine_client_by_client_id(presented_client_id text) RETURNS TABLE(id uuid, tenant_id uuid, client_id text, name text, secret_digest text, previous_secret_digest text, previous_secret_expires_at timestamp with time zone, scopes text[], revoked_at timestamp with time zone)
+CREATE FUNCTION public.core_machine_client_by_client_id(presented_client_id text) RETURNS TABLE(id uuid, tenant_id uuid, secret_digest text, previous_secret_digest text, previous_secret_expires_at timestamp with time zone, scopes text[], revoked_at timestamp with time zone)
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
   SELECT machine_clients.id,
          machine_clients.tenant_id,
-         machine_clients.client_id,
-         machine_clients.name,
          machine_clients.secret_digest,
          machine_clients.previous_secret_digest,
          machine_clients.previous_secret_expires_at,

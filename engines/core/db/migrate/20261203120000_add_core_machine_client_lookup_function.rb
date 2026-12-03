@@ -15,8 +15,6 @@ class AddCoreMachineClientLookupFunction < ActiveRecord::Migration[8.1]
         RETURNS TABLE (
           id uuid,
           tenant_id uuid,
-          client_id text,
-          name text,
           secret_digest text,
           previous_secret_digest text,
           previous_secret_expires_at timestamp with time zone,
@@ -29,8 +27,6 @@ class AddCoreMachineClientLookupFunction < ActiveRecord::Migration[8.1]
         AS $$
           SELECT machine_clients.id,
                  machine_clients.tenant_id,
-                 machine_clients.client_id,
-                 machine_clients.name,
                  machine_clients.secret_digest,
                  machine_clients.previous_secret_digest,
                  machine_clients.previous_secret_expires_at,
