@@ -223,6 +223,12 @@ RSpec.describe Monova::Core::Token do
       .to raise_error(ActiveRecord::StatementInvalid, /core_tokens_machine_client_details/)
   end
 
+  it "reports an unknown kind on the record" do
+    token = build_in(tenant.id, invalid_attributes(kind: "session"))
+
+    expect(token.errors[:kind]).to include("is not included in the list")
+  end
+
   it "reports both principals on the record" do
     token = build_in(tenant.id, invalid_attributes(user_id: user.id,
       machine_client_id: machine_client.id, client_app_id: client_app_id, family_id: family_id))

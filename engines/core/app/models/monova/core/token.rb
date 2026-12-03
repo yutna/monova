@@ -10,8 +10,11 @@ module Monova
     class Token < ApplicationRecord
       include TenantOwned
 
-      # AUTH-01: the kinds the table's check constraint allows.
-      KINDS = %w[access refresh].freeze
+      # AUTH-01, DATA-07: the two kinds the table's check constraint allows,
+      # declared as an enum whose stored value equals its API value. The
+      # validation makes an unknown kind a field error instead of an
+      # exception.
+      enum :kind, { access: "access", refresh: "refresh" }, validate: true
 
       # AUTH-03: the lifetimes live in one place. A user's access token lasts
       # 15 minutes, a refresh token 30 days, and a machine client's access
@@ -32,7 +35,6 @@ module Monova
 
       before_validation :set_default_expires_at, on: :create
 
-      validates :kind, presence: true, inclusion: { in: KINDS }
       validates :token_digest, presence: true, uniqueness: true
       validates :expires_at, presence: true
       validate :exactly_one_principal

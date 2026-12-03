@@ -40,10 +40,10 @@ class CreateCoreTokens < ActiveRecord::Migration[8.1]
 
   private
 
-  # AUTH-01: the kind names live in one place, the model's constant, so the
-  # constraint and the model's validation list the same values.
+  # AUTH-01: the migration lists its own kind values, so replaying it cannot
+  # depend on a later change to the model.
   def kind_expression
-    "kind IN (#{quoted_values(Monova::Core::Token::KINDS)})"
+    "kind IN ('access', 'refresh')"
   end
 
   # AUTH-01: a token names exactly one principal, a user or a machine client.
@@ -65,9 +65,5 @@ class CreateCoreTokens < ActiveRecord::Migration[8.1]
   # family.
   def machine_client_details_expression
     "machine_client_id IS NULL OR (client_app_id IS NULL AND family_id IS NULL)"
-  end
-
-  def quoted_values(values)
-    values.map { |value| connection.quote(value) }.join(", ")
   end
 end
