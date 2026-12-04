@@ -179,6 +179,47 @@ RSpec.describe Monova::Core::Token do
   end
   # rubocop:enable RSpec/ExampleLength
 
+  it "does not report success for record_use! outside a tenant" do
+    token = issue_in(tenant.id)
+
+    expect { token.record_use! }
+      .to raise_error(ActiveRecord::ReadOnlyRecord, /outside its tenant/)
+  end
+
+  it "marks a looked-up token read-only" do
+    token = issue_in(tenant.id)
+
+    found = described_class.find_by_presented_token(token.plain_token)
+
+    expect(found).to be_readonly
+  end
+
+  it "refuses to write a looked-up token outside its tenant" do
+    token = issue_in(tenant.id)
+    looked_up = described_class.find_by_presented_token(token.plain_token)
+
+    expect { looked_up.record_use! }
+      .to raise_error(ActiveRecord::ReadOnlyRecord, /readonly/)
+  end
+
+  it "stores last_used_at for record_use! inside the token's tenant" do
+    token = issue_in(tenant.id)
+    looked_up = described_class.find_by_presented_token(token.plain_token)
+
+    looked_up.with_tenant(&:record_use!)
+
+    expect(stored_row(token, tenant.id)["last_used_at"]).not_to be_nil
+  end
+
+  it "stores revoked_at for revoke! on a looked-up token inside its tenant" do
+    token = issue_in(tenant.id)
+    looked_up = described_class.find_by_presented_token(token.plain_token)
+
+    looked_up.with_tenant(&:revoke!)
+
+    expect(stored_row(token, tenant.id)["revoked_at"]).not_to be_nil
+  end
+
   it "refuses both principals at the database" do
     values = invalid_attributes(user_id: user.id, machine_client_id: machine_client.id,
       client_app_id: client_app_id, family_id: family_id)
