@@ -331,3 +331,18 @@ loop prompt.
 **Protocol feedback.** A host tool the lead needs for `bin/ci` belongs
 in the dispatch environment too; check the implementer's `PATH` when
 the host setup changes.
+
+## 2026-12-04 — v0.11.0 — the gate's first attempt, again
+
+**What happened.** The first v0.11.0 gate run used up the five-hour
+limit and left no report, as the v0.10.0 one did (the #279 entry). A
+second run from a clean worktree wrote the report (comment on #294).
+
+**Root cause.** The #279 entry's feedback (the gate writes each finding
+as it goes) was never filed as an issue, so nothing changed.
+
+**What changed.** The handoff lists a v0.12.0 lead issue for the loop
+prompt's gate step.
+
+**Protocol feedback.** Protocol feedback that changes a control file
+becomes a lead issue in the next milestone when it is written down.
