@@ -163,75 +163,63 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   (`--pathspec-from-file`, `find -delete`, an option value after a
   copy's target, writers the hook does not name) are a fourth clause,
   Open, left to review.
-- v0.10.0 is the current milestone; its scope froze with its first
-  merge. Closed: #227 (the token spec), #228, #229, #230 (the opaque
-  token value), #231 (machine clients), #232 (tokens), #233 (the
-  token lookup function, #265), #234 (the machine client lookup
-  function, #268), #235 (the replay check names a missing or wrong
-  `pg_dump`, #270), #236 (the memberships migration lists its own
-  values, #272), #237 (python3 out of the Dev Container image, #273),
-  #238 (the loop driver stops an implementer run over its time limit,
-  #275), #242, #246 (form 3 checkout canary cases, #278) and #248
-  (Membership's uniqueness with a default tenant, #280).
-- #279 (S2) was filed into v0.10.0 after its scope froze, an exception
-  to protocol §4: #275's new loop test failed inside the Dev Container,
-  because the `app` service had no init process to reap a killed
-  child. The `devcontainer` CI job had skipped #275, and #278's CI
-  found the break. #281 fixed it.
-- The v0.10.0 gate passed on `main` at `46bde8b` (comment on #282):
-  no S1 or S2. Its four S3 are filed with no milestone: #283 (AUTH-07
-  lookups raise on a NUL byte, invalid UTF-8 or binary input), #284
-  (lookup records drop writes or raise `MissingAttributeError`), #285
-  (tenant-owned uniqueness under `BYPASSRLS` roles) and #286 (the
-  `devcontainer` job's filter skips `bin/ci`'s own steps). An earlier
-  attempt used up the five-hour limit before it wrote a report.
-- The gate's component counts: `lead_guard`'s run of findings ended at
-  this gate (0, #267 carried). The redesign rule fired for the
-  Membership model (an S3 in two gates in a row), so #285 redesigns
-  tenant-owned uniqueness from DATA-03 and DATA-07 rather than
-  patching `membership.rb`. The next gate checks that.
-- #282 (`VERSION` to 0.10.0) is with the implementer.
+- v0.10.0 added machine clients, tokens, the opaque token value and
+  AUTH-07's lookup functions. Its gate passed on `main` at `46bde8b`
+  (comment on #282) with no S1 or S2; its four S3 are #283 to #286.
+  `VERSION` is 0.10.0 (#287) and the milestone closed on 2026-12-04.
+- The v0.10.0 gate's component counts: `lead_guard`'s run of findings
+  ended there (0). The redesign rule fired for the Membership model
+  (an S3 in two gates in a row), so #285 redesigns tenant-owned
+  uniqueness from DATA-03 and DATA-07 rather than patching
+  `membership.rb`. The next gate checks that.
+- v0.11.0 is the current milestone; its scope froze with its first
+  merge (#296). Closed: #289 (the spec settles the machine client key,
+  the forbidden machine scopes and client revocation, #296), #253 (the
+  token string out of `OpaqueToken#inspect` and `to_s`, #295), #290
+  (`lessons-learned.md` under its budget, #299), #264 (webmock 4,
+  #298) and #267 (#242's canary cases, #300).
+- v0.11.0 open: #277 (the loop driver counts only a process in a
+  `monova-impl` unit) is with the implementer (draft #301). Not
+  dispatched yet: the gate's #283, #284, #285 and #286; #258
+  (Membership's enums, after #285); #291 (core's Command base class
+  and domain errors); #292 (the 24-hour access token limit); #293
+  (revoking a machine client revokes its tokens, after #291); and #294
+  (forbidden scopes on machine clients).
 - A note that binds a future issue: the sign-in endpoint must handle a
   non-string email (`User.email_digest` raises on it). #230 carries
-  the same note for the token parser; no v0.10.0 issue adds sign-in.
-- Dependabot: #259 and #261 merged into v0.10.0. The major updates
-  #260 (PostgreSQL 19) and #262 (webmock 4) were closed in favour of
-  the implementer issues #263 and #264.
+  the same note for the token parser; no v0.11.0 issue adds sign-in.
+- Dependabot: the major updates #260 (PostgreSQL 19) and #262
+  (webmock 4) were closed in favour of #263 and #264. #264 merged in
+  v0.11.0; #263 waits for a host step (next steps).
 - The loop driver is installed as the `monova-loop` systemd user timer
   (from 2026-11-26); see my-notes
   `manuals/asus-nuc-server/13-monova-loop.md`.
 
 ## Next steps
 
-1. Finish v0.10.0: review and merge #282's pull request, then close
-   the milestone. Do not gate again. Since the gate, the only change
-   on `main` other than the bump is the docs-only pull request that
-   wrote this note (the handoff and `lessons-learned.md`, with no
-   code, guard or rule file).
-2. Plan v0.11.0 (loop action 7, when nothing before it applies) from
+1. Finish v0.11.0: review #301 when it is marked ready, then dispatch
+   the open issues in order (#258 after #285, #293 after #291). When
+   every issue is closed, run the gate (protocol §7).
+2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
-   - issues filed with no milestone: #253 (the token string out of
-     `OpaqueToken#inspect`), #258 (Membership's enums), #263
-     (PostgreSQL 19), #264 (webmock 4), #267 (below), #277 (the loop
-     driver counts only a process in a `monova-impl` unit), and the
-     gate's #283, #284, #285 and #286;
-   - #267: canary cases for #242's decisions (each Unknown reason,
-     each run-time target form, and the forms that still pass);
-   - #258 and #285 both change the Membership model. Order them with
-     `Depends on`, #285's redesign first;
-   - from #227: a machine client's token carries no client app ID, yet
-     SEC-02's per-client limit and the OPS-02 and OPS-03 context still
-     key on the client app ID. Say what they use for a machine client;
-   - the gate's "Notes for v0.11.0 planning" (comment on #282), which
-     are not issues yet: `bin/db-roles` covers only the development and
-     test databases (DATA-02, OPS deploy); the AUTH-03 and AUTH-13
-     behaviour not built yet (secret rotation revoking tokens,
-     `secret_matches?` and `revoked_at`, the 24-hour access token
-     limit, the 90-day family cap, forbidden machine scopes, and the
-     base controller accepting only `access` tokens); the "Today" list
-     in `12_enforcement.md` missing `core_machine_clients`,
-     `core_tokens` and the lookup functions; and single-column foreign
-     keys that skip RLS, with AUTH-08 as their defense.
+   - #297 (the token string out of `OpaqueToken#pretty_inspect` and
+     `pp`), filed with no milestone for the milestone after v0.11.0;
+   - #263 (PostgreSQL 19). Before it is dispatched, the lead moves the
+     host's `monova-postgres` container to 19, with nothing else in
+     flight, and records that server change in my-notes (comment on
+     #263);
+   - the deferred items in the v0.11.0 planning notes (comment on
+     #289): refresh rotation, reuse detection and the 90-day family cap
+     for the token endpoint, after two DOM-06 questions are settled;
+     the base controller accepting only `access` tokens; a password
+     change revoking the user's tokens in every tenant (a spec
+     decision); membership suspension and removal revoking tokens; the
+     purge job, which needs core's base job (INT-01); and `bin/db-roles`
+     for production databases (DATA-02);
+   - single-column foreign keys skip RLS, with AUTH-08 as their
+     defense (a v0.10.0 gate note, no scenario today);
+   - budget: the specification is at 4,492 of its 4,500 lines on
+     `333d247`, so every spec issue replaces text instead of adding it.
 
 ## After the major release
 
