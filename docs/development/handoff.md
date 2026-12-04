@@ -177,18 +177,21 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   the forbidden machine scopes and client revocation, #296), #253 (the
   token string out of `OpaqueToken#inspect` and `to_s`, #295), #290
   (`lessons-learned.md` under its budget, #299), #264 (webmock 4,
-  #298), #267 (#242's canary cases, #300) and #277 (the loop driver
-  counts only a process in a `monova-impl-` unit, #301).
-- v0.11.0 open: #283 (the machine client and user lookups answer nil
-  outside their key's format) is with the implementer (draft #303).
-  Not dispatched yet: the gate's #284, #285 and #286; #258
-  (Membership's enums, after #285); #291 (core's Command base class
-  and domain errors); #292 (the 24-hour access token limit); #293
-  (revoking a machine client revokes its tokens, after #291); and #294
-  (forbidden scopes on machine clients).
-- A note that binds a future issue: the sign-in endpoint must handle a
-  non-string email (`User.email_digest` raises on it). #230 carries
-  the same note for the token parser; no v0.11.0 issue adds sign-in.
+  #298), #267 (#242's canary cases, #300), #277 (the loop driver
+  counts only a process in a `monova-impl-` unit, #301) and #283 (the
+  machine client and user lookups answer nil outside their key's
+  format, through one `PresentedKey` check, #303).
+- v0.11.0 open: #284 (lookup records stop dropping writes or raising
+  `MissingAttributeError`) is with the implementer (draft #305). Not
+  dispatched yet: the gate's #285 and #286; #258 (Membership's enums,
+  after #285); #291 (core's Command base class and domain errors);
+  #292 (the 24-hour access token limit); #293 (revoking a machine
+  client revokes its tokens, after #291); and #294 (forbidden scopes
+  on machine clients).
+- Since #303, `User.email_digest` answers nil for a non-string email
+  instead of raising, so a future sign-in endpoint gets nil, not an
+  error. `Token.find_by_presented_token` was left unchanged; #230 has
+  the note for the token parser.
 - Dependabot: the major updates #260 (PostgreSQL 19) and #262
   (webmock 4) were closed in favour of #263 and #264. #264 merged in
   v0.11.0; #263 waits for a host step (next steps).
@@ -198,7 +201,7 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.11.0: review #303 when it is marked ready, then dispatch
+1. Finish v0.11.0: review #305 when it is marked ready, then dispatch
    the open issues in order (#258 after #285, #293 after #291). When
    every issue is closed, run the gate (protocol §7).
 2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
