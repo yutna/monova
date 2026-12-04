@@ -7,6 +7,7 @@ services:
       dockerfile: .devcontainer/Dockerfile
     volumes:
       - ..:/workspaces/monova:cached
+    init: true
     command: sleep infinity
     depends_on:
       postgres:
