@@ -85,6 +85,17 @@ module Monova
         super
       end
 
+      # AUTH-01, DATA-13: a logged or reported token shows its kind and
+      # prefix only, so the random part never reaches a log or an error
+      # report. The value stays readable in full through #value.
+      def inspect
+        "#<#{self.class.name} kind=#{kind.inspect} prefix=#{PREFIXES.fetch(kind).inspect}>"
+      end
+
+      # Data defines #to_s as an alias of its own #inspect, so the override
+      # above does not reach it; point #to_s at the override explicitly.
+      alias_method :to_s, :inspect
+
       def digest
         self.class.digest(value)
       end

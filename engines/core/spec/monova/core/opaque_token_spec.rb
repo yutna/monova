@@ -51,6 +51,33 @@ RSpec.describe Monova::Core::OpaqueToken do
     end
   end
 
+  describe "#inspect and #to_s" do
+    %i[access refresh].each do |kind|
+      context "with a token of kind #{kind}" do
+        subject(:token) { described_class.generate(kind) }
+
+        let(:prefix) { described_class::PREFIXES.fetch(kind) }
+        let(:random_part) { token.value.delete_prefix(prefix) }
+
+        it "shows the kind and prefix in inspect" do
+          expect(token.inspect).to include(kind.to_s, prefix)
+        end
+
+        it "shows the kind and prefix in to_s" do
+          expect(token.to_s).to include(kind.to_s, prefix)
+        end
+
+        it "hides the random part from inspect" do
+          expect(token.inspect).not_to include(random_part)
+        end
+
+        it "hides the random part from to_s" do
+          expect(token.to_s).not_to include(random_part)
+        end
+      end
+    end
+  end
+
   describe ".parse" do
     it "tells the kind from the prefix" do
       expect(described_class.parse("monova_at_value").kind).to eq(:access)
