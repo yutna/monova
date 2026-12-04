@@ -183,19 +183,22 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   format, through one `PresentedKey` check, #303), #284 (lookup
   records stop dropping writes or raising `MissingAttributeError`,
   #305), #285 (tenant-owned uniqueness redesigned, #307), #258
-  (Membership's role and status as Rails enums, #309) and the gate's
+  (Membership's role and status as Rails enums, #309), the gate's
   #286 (the devcontainer CI job runs when `bin/ci` or its steps change,
-  #310).
+  #310) and #291 (core's Command base class and domain errors, #312).
 - #285 did not patch `membership.rb`. It added one named pattern to
   core, `TenantOwned.validates_uniqueness_within_tenant`, which reads
   the tenant from the query's own connection, so it holds under the
   `BYPASSRLS` migrator role too. Membership is its first user. The next
   gate checks it with the rest of the Membership history (#307 review).
-- v0.11.0 open: #291 (core's Command base class and domain errors) is
-  with the implementer (draft #312). Not dispatched yet: #292 (the
-  24-hour access token limit); #293 (revoking a machine client revokes
-  its tokens, after #291); and #294 (forbidden scopes on machine
-  clients).
+- v0.11.0 open: #292 (the 24-hour access token limit) is with the
+  implementer (draft #314). Not dispatched yet: #293 (revoking a
+  machine client revokes its tokens; its dependency #291 is closed) and
+  #294 (forbidden scopes on machine clients).
+- Since #312, core has `Monova::Core::Command` (public `.call` and
+  `#call` only; it opens no transaction and sets no tenant, DOM-05)
+  and the domain errors, each with a code and an HTTP status (DOM-06).
+  A brief for a state change names a command built on it.
 - Since #305, the token and machine client lookups return read-only
   records, so any write on one raises. The one way to write is
   `TenantOwned#with_tenant`, which reloads the record inside its own
@@ -214,9 +217,9 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.11.0: review #312 when it is marked ready, then dispatch
-   the open issues in order (#293 after #291). When every issue is
-   closed, run the gate (protocol §7).
+1. Finish v0.11.0: review #314 when it is marked ready, then dispatch
+   #293 and #294 in order. When every issue is closed, run the gate
+   (protocol §7).
 2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
    - #297 (the token string out of `OpaqueToken#pretty_inspect` and
