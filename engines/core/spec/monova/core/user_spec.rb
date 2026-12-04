@@ -16,6 +16,26 @@ RSpec.describe Monova::Core::User do
       .to have_attributes(id: user.id, email: "ada@example.com")
   end
 
+  it "returns nil for a non-string email" do
+    expect(described_class.find_by_email(123)).to be_nil
+  end
+
+  it "returns nil for an email with a NUL byte" do
+    expect(described_class.find_by_email("ada\0@example.com")).to be_nil
+  end
+
+  it "returns nil for an email that is invalid UTF-8", :aggregate_failures do
+    value = "ada@example.com\xFF"
+    expect(value).not_to be_valid_encoding
+    expect(described_class.find_by_email(value)).to be_nil
+  end
+
+  it "returns nil for a non-UTF-8 binary email" do
+    value = "ada@example.com\xFF".dup.force_encoding(Encoding::ASCII_8BIT)
+
+    expect(described_class.find_by_email(value)).to be_nil
+  end
+
   it "stores the email column as ciphertext" do
     user = create(:core_user, email: "ada@example.com")
 

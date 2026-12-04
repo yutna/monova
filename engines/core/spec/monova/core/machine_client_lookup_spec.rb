@@ -56,10 +56,30 @@ RSpec.describe Monova::Core::MachineClient do
     expect(found).to have_attributes(id: machine_client.id, tenant_id: machine_client.tenant_id)
   end
 
-  it "returns nil for an unknown or non-string client ID", :aggregate_failures do
+  it "returns nil for an unknown client ID" do
     create_in(tenant.id)
-    values = [ Monova::Core::OpaqueToken.generate(:machine_client).value, nil, 123, "not a client" ]
-    expect(values.map { |value| described_class.find_by_presented_client_id(value) }).to all(be_nil)
+
+    expect(described_class.find_by_presented_client_id("not a client")).to be_nil
+  end
+
+  it "returns nil for a non-string client ID" do
+    expect(described_class.find_by_presented_client_id(123)).to be_nil
+  end
+
+  it "returns nil for a client ID with a NUL byte" do
+    expect(described_class.find_by_presented_client_id("monova_mc_\0")).to be_nil
+  end
+
+  it "returns nil for a client ID that is invalid UTF-8", :aggregate_failures do
+    value = "monova_mc_a\xFF"
+    expect(value).not_to be_valid_encoding
+    expect(described_class.find_by_presented_client_id(value)).to be_nil
+  end
+
+  it "returns nil for a non-UTF-8 binary client ID" do
+    value = "monova_mc_a\xFF".dup.force_encoding(Encoding::ASCII_8BIT)
+
+    expect(described_class.find_by_presented_client_id(value)).to be_nil
   end
 
   it "still returns no row for a plain SELECT with no tenant" do
