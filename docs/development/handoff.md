@@ -177,10 +177,11 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   the forbidden machine scopes and client revocation, #296), #253 (the
   token string out of `OpaqueToken#inspect` and `to_s`, #295), #290
   (`lessons-learned.md` under its budget, #299), #264 (webmock 4,
-  #298) and #267 (#242's canary cases, #300).
-- v0.11.0 open: #277 (the loop driver counts only a process in a
-  `monova-impl` unit) is with the implementer (draft #301). Not
-  dispatched yet: the gate's #283, #284, #285 and #286; #258
+  #298), #267 (#242's canary cases, #300) and #277 (the loop driver
+  counts only a process in a `monova-impl-` unit, #301).
+- v0.11.0 open: #283 (the machine client and user lookups answer nil
+  outside their key's format) is with the implementer (draft #303).
+  Not dispatched yet: the gate's #284, #285 and #286; #258
   (Membership's enums, after #285); #291 (core's Command base class
   and domain errors); #292 (the 24-hour access token limit); #293
   (revoking a machine client revokes its tokens, after #291); and #294
@@ -197,7 +198,7 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.11.0: review #301 when it is marked ready, then dispatch
+1. Finish v0.11.0: review #303 when it is marked ready, then dispatch
    the open issues in order (#258 after #285, #293 after #291). When
    every issue is closed, run the gate (protocol §7).
 2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
