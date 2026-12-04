@@ -378,3 +378,20 @@ reason, so a block on a scratch path written through a variable says
 **Protocol feedback.** For a guard that is closed to new rules, a gap
 found later goes into the Open clause with a reason. It does not get a
 rule for one more input.
+
+## 2026-12-04 — v0.10.0 — #279 and the gate's first attempt
+
+**What happened.** #275's new loop test passed on the host and merged
+green, then failed in the Dev Container (no init process reaped a
+killed child), which blocked #278 after the scope froze. Separately,
+the first gate run used up the five-hour limit and left no report.
+
+**Root cause.** The `devcontainer` job's path filter skips the steps
+`bin/ci` runs. The gate writes its report only at the end.
+
+**What changed.** #281 added an init process; the gate filed #286.
+
+**Protocol feedback.** Run the container job whenever anything
+`bin/ci` runs changes. The gate should write each finding and the
+`bin/ci` result to the loop's state directory as it goes, so a run cut
+short by a limit leaves them behind.
