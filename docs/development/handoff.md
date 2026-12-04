@@ -185,16 +185,23 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   #305), #285 (tenant-owned uniqueness redesigned, #307), #258
   (Membership's role and status as Rails enums, #309), the gate's
   #286 (the devcontainer CI job runs when `bin/ci` or its steps change,
-  #310), #291 (core's Command base class and domain errors, #312) and
-  #292 (the 24-hour access token limit, #314).
+  #310), #291 (core's Command base class and domain errors, #312),
+  #292 (the 24-hour access token limit, #314) and #293 (revoking a
+  machine client or rotating its secret revokes its tokens, #316).
 - #285 did not patch `membership.rb`. It added one named pattern to
   core, `TenantOwned.validates_uniqueness_within_tenant`, which reads
   the tenant from the query's own connection, so it holds under the
   `BYPASSRLS` migrator role too. Membership is its first user. The next
   gate checks it with the rest of the Membership history (#307 review).
-- v0.11.0 open: #293 (revoking a machine client revokes its tokens) is
-  with the implementer (draft #316). Not dispatched yet: #294
-  (forbidden scopes on machine clients).
+- v0.11.0 open: #294 (forbidden scopes on machine clients) is with the
+  implementer (draft #318), its last open issue.
+- Since #316, core has two commands on `Monova::Core::Command`:
+  `RevokeMachineClient` and `RotateMachineClientSecret`. Each revokes
+  the client's tokens; a rotation keeps the previous secret for an
+  overlap of at most 7 days. A gate note from the #316 review:
+  `RevokeMachineClient` keeps the first `revoked_at` by reading the
+  in-memory record, as `Token#revoke!` does, so a stale record could
+  overwrite it. No criterion covers it.
 - Since #314, `Token::ACCESS_MAX_LIFETIME` (24 hours) caps an access
   token's life in the model and in the `core_tokens_access_lifetime`
   check constraint; refresh tokens are not capped. An application may
@@ -221,14 +228,13 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.11.0: review #316 when it is marked ready, then dispatch
-   #294. When every issue is closed, run the gate (protocol §7).
+1. Finish v0.11.0: review #318 when it is marked ready. When every
+   issue is closed, run the gate (protocol §7).
    Every dispatch, fixer rounds included, passes
    `--setenv=PATH="$STATE/pgshim:$PATH"`: the loop prompt's dispatch
    line passes the lead's `PATH`, which lacks the loop's `psql` and
-   `pg_dump` shims (lessons-learned, 2026-12-04, #314). #293 runs
-   without them, so the #316 review also checks that the diff adds no
-   shim, leaves `bin/ci` alone and skips no database step.
+   `pg_dump` shims (lessons-learned, 2026-12-04, #314). #294 was
+   dispatched with them.
 2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
    - #297 (the token string out of `OpaqueToken#pretty_inspect` and
