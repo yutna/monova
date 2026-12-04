@@ -91,9 +91,16 @@ RSpec.describe Monova::Core::Membership do
 
   it "reports a repeated user in the same tenant on the user field" do
     create_in(tenant.id)
-    duplicate = build_in(tenant.id, attributes.merge(tenant_id: tenant.id))
+    duplicate = build_in(tenant.id)
 
     expect(duplicate.errors[:user_id]).to include("has already been taken")
+  end
+
+  it "is valid for the same user in another tenant" do
+    create_in(tenant.id)
+    membership = build_in(other_tenant.id)
+
+    expect(membership.errors).to be_empty
   end
 
   # AUTH-05, DATA-07: the migration writes its own values, so a change to one
