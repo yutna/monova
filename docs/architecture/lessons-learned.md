@@ -312,3 +312,22 @@ request red until the update merges.
 
 **What changed.** Nothing yet. A red `scan_ruby` on a change with no
 Ruby is rerun once before anyone reads it as a defect.
+
+## 2026-12-04 — v0.11.0 — #314 (implementer runs without `psql`)
+
+**What happened.** The implementer runs for #277 and #292 (#314) found
+no `psql` or `pg_dump` and wrote their own shims to
+`/tmp/opencode/pgbin` before `bin/ci` could run. The #293 run (#316)
+started without the loop's shims on its `PATH` too.
+
+**Root cause.** The loop prompt's dispatch passes the lead's `PATH`,
+and the loop's `$STATE/pgshim` (the v0.5.0 gate's host shims) was never
+on it. The lead's own reviews add the shims by hand.
+
+**What changed.** The handoff tells every dispatch to put
+`$STATE/pgshim` first on `PATH` until a v0.12.0 lead issue fixes the
+loop prompt.
+
+**Protocol feedback.** A host tool the lead needs for `bin/ci` belongs
+in the dispatch environment too; check the implementer's `PATH` when
+the host setup changes.
