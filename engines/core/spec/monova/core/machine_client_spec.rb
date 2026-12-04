@@ -42,6 +42,10 @@ RSpec.describe Monova::Core::MachineClient do
     in_tenant(tenant_id) { described_class.connection.select_one(sql) }
   end
 
+  def save_invalid_in(tenant_id, values)
+    in_tenant(tenant_id) { described_class.new(values).save!(validate: false) }
+  end
+
   def revoked_client_with_secrets(tenant_id)
     machine_client = create_in(tenant_id)
     previous_secret = machine_client.secret
@@ -224,5 +228,37 @@ RSpec.describe Monova::Core::MachineClient do
     machine_client = build_in(tenant.id, attributes.merge(previous_secret_digest: "digest"))
 
     expect(machine_client.errors[:previous_secret_expires_at]).to include("can't be blank")
+  end
+
+  # AUTH-13, DATA-07: a machine client never holds a scope that manages
+  # tokens, memberships or machine clients.
+  %w[
+    core:tokens:read
+    core:tokens:write
+    core:memberships:read
+    core:memberships:write
+    core:machine_clients:read
+    core:machine_clients:write
+  ].each do |scope|
+    it "reports the #{scope} scope on a machine client" do
+      machine_client = build_in(tenant.id, attributes.merge(scopes: [ scope ]))
+
+      expect(machine_client.errors[:scopes]).to include("cannot include #{scope}")
+    end
+
+    it "refuses the #{scope} scope on a machine client at the database" do
+      values = create_in(tenant.id).attributes.except("id", "tenant_id")
+        .merge("scopes" => [ scope ])
+
+      expect { save_invalid_in(tenant.id, values) }
+        .to raise_error(ActiveRecord::StatementInvalid, /core_machine_clients_forbidden_scopes/)
+    end
+  end
+
+  it "saves a machine client with an allowed scope", :aggregate_failures do
+    machine_client = create_in(tenant.id, attributes.merge(scopes: [ "billing:invoices:read" ]))
+
+    expect(machine_client).to be_persisted
+    expect(machine_client.scopes).to eq([ "billing:invoices:read" ])
   end
 end

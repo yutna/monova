@@ -87,6 +87,7 @@ CREATE TABLE public.core_machine_clients (
     revoked_at timestamp(6) with time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT core_machine_clients_forbidden_scopes CHECK ((NOT (scopes && ARRAY['core:tokens:read'::text, 'core:tokens:write'::text, 'core:memberships:read'::text, 'core:memberships:write'::text, 'core:machine_clients:read'::text, 'core:machine_clients:write'::text]))),
     CONSTRAINT core_machine_clients_previous_secret_pair CHECK (((previous_secret_digest IS NULL) = (previous_secret_expires_at IS NULL)))
 );
 
@@ -148,6 +149,7 @@ CREATE TABLE public.core_tokens (
     CONSTRAINT core_tokens_exactly_one_principal CHECK ((num_nonnulls(user_id, machine_client_id) = 1)),
     CONSTRAINT core_tokens_kind_allowed CHECK ((kind = ANY (ARRAY['access'::text, 'refresh'::text]))),
     CONSTRAINT core_tokens_machine_client_details CHECK (((machine_client_id IS NULL) OR ((client_app_id IS NULL) AND (family_id IS NULL)))),
+    CONSTRAINT core_tokens_machine_client_forbidden_scopes CHECK (((machine_client_id IS NULL) OR (NOT (scopes && ARRAY['core:tokens:read'::text, 'core:tokens:write'::text, 'core:memberships:read'::text, 'core:memberships:write'::text, 'core:machine_clients:read'::text, 'core:machine_clients:write'::text])))),
     CONSTRAINT core_tokens_refresh_is_user CHECK (((kind <> 'refresh'::text) OR (user_id IS NOT NULL))),
     CONSTRAINT core_tokens_user_details CHECK (((user_id IS NULL) OR ((client_app_id IS NOT NULL) AND (family_id IS NOT NULL))))
 );
@@ -406,6 +408,8 @@ CREATE POLICY tenant_isolation ON public.core_tokens USING ((tenant_id = (NULLIF
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204111000'),
+('20261204110000'),
 ('20261204101000'),
 ('20261204100000'),
 ('20261203120000'),

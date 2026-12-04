@@ -14,6 +14,18 @@ module Monova
       # most 7 days. A secret that may have leaked is rotated with no overlap.
       MAX_SECRET_OVERLAP = 7.days
 
+      # AUTH-13: a machine client and its tokens never hold the scopes that
+      # manage tokens, memberships or machine clients. The check constraints
+      # on both tables refuse them too.
+      FORBIDDEN_SCOPES = %w[
+        core:tokens:read
+        core:tokens:write
+        core:memberships:read
+        core:memberships:write
+        core:machine_clients:read
+        core:machine_clients:write
+      ].freeze
+
       belongs_to :owner_membership, class_name: "Monova::Core::Membership", optional: true
 
       # AUTH-02: the plain secret is readable only on the object that created
@@ -26,6 +38,7 @@ module Monova
       validates :name, presence: true
       validates :secret_digest, presence: true
       validate :previous_secret_pair
+      validate :scopes_hold_no_forbidden_scope
 
       # AUTH-04, AUTH-07: finds a machine client by the client ID it presents
       # before any tenant is known. The SECURITY DEFINER function behind it
@@ -85,6 +98,15 @@ module Monova
         token = OpaqueToken.generate(:client_secret)
         self.secret_digest = token.digest
         @secret = token.value
+      end
+
+      # AUTH-13, DATA-07: mirrors the check constraint that a machine client
+      # holds none of the scopes that manage tokens, memberships or machine
+      # clients.
+      def scopes_hold_no_forbidden_scope
+        (Array(scopes) & FORBIDDEN_SCOPES).each do |scope|
+          errors.add(:scopes, "cannot include #{scope}")
+        end
       end
 
       # DATA-07: mirrors the check constraint that the previous digest and its
