@@ -169,8 +169,9 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   token lookup function, #265), #234 (the machine client lookup
   function, #268), #235 (the replay check names a missing or wrong
   `pg_dump`, #270), #236 (the memberships migration lists its own
-  values, #272) and #242. Open, for the implementer: #237 (with the
-  implementer, draft #273), #238, #246 and #248.
+  values, #272), #237 (python3 out of the Dev Container image, #273)
+  and #242. Open, for the implementer: #238 (with the implementer,
+  draft #275), #246 and #248.
 - A note that binds a future issue: the sign-in endpoint must handle a
   non-string email (`User.email_digest` raises on it). #230 carries
   the same note for the token parser; no v0.10.0 issue adds sign-in.
@@ -183,7 +184,7 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.10.0: review #273 (#237) once it is ready, then dispatch
+1. Finish v0.10.0: review #275 (#238) once it is ready, then dispatch
    the open implementer issues in order, run the gate, bump `VERSION`
    and close the milestone.
 2. Plan v0.11.0 (loop action 7, when nothing before it applies) from
