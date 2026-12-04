@@ -211,6 +211,17 @@ RSpec.describe Monova::Core::Token do
     expect(stored_row(token, tenant.id)["last_used_at"]).not_to be_nil
   end
 
+  it "raises for revoke! outside the token's tenant and leaves the row unchanged",
+    :aggregate_failures do
+    token = issue_in(tenant.id)
+    before = stored_row(token, tenant.id)
+
+    expect { token.revoke! }
+      .to raise_error(ActiveRecord::ReadOnlyRecord, /outside its tenant/)
+
+    expect(stored_row(token, tenant.id)).to eq(before)
+  end
+
   it "stores revoked_at for revoke! on a looked-up token inside its tenant" do
     token = issue_in(tenant.id)
     looked_up = described_class.find_by_presented_token(token.plain_token)

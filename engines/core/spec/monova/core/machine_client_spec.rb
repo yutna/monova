@@ -162,6 +162,17 @@ RSpec.describe Monova::Core::MachineClient do
     expect(looked_up.secret_matches?(previous_secret)).to be(false)
   end
 
+  it "raises for rotate_secret! outside the client's tenant and leaves the row unchanged",
+    :aggregate_failures do
+    machine_client = create_in(tenant.id)
+    before = stored_row(machine_client, tenant.id)
+
+    expect { machine_client.rotate_secret! }
+      .to raise_error(ActiveRecord::ReadOnlyRecord, /outside its tenant/)
+
+    expect(stored_row(machine_client, tenant.id)).to eq(before)
+  end
+
   it "refuses a rotation with an expiry later than 7 days" do
     machine_client = create_in(tenant.id)
 

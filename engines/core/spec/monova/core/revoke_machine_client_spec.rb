@@ -40,6 +40,10 @@ RSpec.describe Monova::Core::RevokeMachineClient do
     end
   end
 
+  def revoke_outside_tenant(client)
+    described_class.call(principal: user, tenant: tenant, machine_client: client)
+  end
+
   def revoked_at_after(time)
     travel_to(time) { revoke }
     stored_client.revoked_at
@@ -112,5 +116,19 @@ RSpec.describe Monova::Core::RevokeMachineClient do
     expect(looked_up.revoked_at).to be_present
     expect_no_secret_matches(client, secrets)
     expect_no_secret_matches(looked_up, secrets)
+  end
+
+  it "fails outside its tenant and leaves the client and its tokens unchanged",
+    :aggregate_failures do
+    expect_revoke_outside_tenant_to_fail
+  end
+
+  def expect_revoke_outside_tenant_to_fail
+    client = in_tenant(tenant.id) { Monova::Core::MachineClient.find(machine_client.id) }
+    token = issue_machine_token(client)
+
+    expect { revoke_outside_tenant(client) }.to raise_error(Monova::Core::Tenancy::NoTenant)
+    expect(stored_client.revoked_at).to be_nil
+    expect(stored_token(token).revoked_at).to be_nil
   end
 end
