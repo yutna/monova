@@ -178,16 +178,22 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   token string out of `OpaqueToken#inspect` and `to_s`, #295), #290
   (`lessons-learned.md` under its budget, #299), #264 (webmock 4,
   #298), #267 (#242's canary cases, #300), #277 (the loop driver
-  counts only a process in a `monova-impl-` unit, #301) and #283 (the
+  counts only a process in a `monova-impl-` unit, #301), #283 (the
   machine client and user lookups answer nil outside their key's
-  format, through one `PresentedKey` check, #303).
-- v0.11.0 open: #284 (lookup records stop dropping writes or raising
-  `MissingAttributeError`) is with the implementer (draft #305). Not
-  dispatched yet: the gate's #285 and #286; #258 (Membership's enums,
-  after #285); #291 (core's Command base class and domain errors);
-  #292 (the 24-hour access token limit); #293 (revoking a machine
-  client revokes its tokens, after #291); and #294 (forbidden scopes
-  on machine clients).
+  format, through one `PresentedKey` check, #303) and #284 (lookup
+  records stop dropping writes or raising `MissingAttributeError`,
+  #305).
+- v0.11.0 open: #285 (tenant-owned uniqueness, the redesign) is with
+  the implementer (draft #307). Not dispatched yet: the gate's #286;
+  #258 (Membership's enums, after #285); #291 (core's Command base
+  class and domain errors); #292 (the 24-hour access token limit);
+  #293 (revoking a machine client revokes its tokens, after #291); and
+  #294 (forbidden scopes on machine clients).
+- Since #305, the token and machine client lookups return read-only
+  records, so any write on one raises. The one way to write is
+  `TenantOwned#with_tenant`, which reloads the record inside its own
+  tenant; `record_use!` raises when it writes no row. A brief that
+  writes to a looked-up record names `with_tenant`.
 - Since #303, `User.email_digest` answers nil for a non-string email
   instead of raising, so a future sign-in endpoint gets nil, not an
   error. `Token.find_by_presented_token` was left unchanged; #230 has
@@ -201,7 +207,7 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.11.0: review #305 when it is marked ready, then dispatch
+1. Finish v0.11.0: review #307 when it is marked ready, then dispatch
    the open issues in order (#258 after #285, #293 after #291). When
    every issue is closed, run the gate (protocol §7).
 2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
