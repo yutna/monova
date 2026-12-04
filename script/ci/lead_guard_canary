@@ -278,7 +278,11 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
       bash("checkout form 2 blocks a path after -- after git -C with an expansion",
            %q(git -C "$W" checkout -- engines/core/x.rb), 2),
       bash("checkout form 3 blocks a bare operand that git cannot resolve after cd to an unknown directory",
-           %q(cd "$W" && git checkout test/241-absent-ref), 2)
+           %q(cd "$W" && git checkout test/241-absent-ref), 2),
+      bash("checkout form 3 blocks a bare operand that git cannot resolve after cd to a literal directory inside the project",
+           %(cd #{root} && git checkout test/241-absent-ref), 2),
+      bash("checkout form 3 blocks an implementation path after cd to a literal directory inside the project",
+           %(cd #{root}/engines && git checkout core/app/x.rb), 2)
     ]
 
     cases.each do |test_case|
