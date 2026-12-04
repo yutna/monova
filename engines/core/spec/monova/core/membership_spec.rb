@@ -77,13 +77,13 @@ RSpec.describe Monova::Core::Membership do
     end.to raise_error(ActiveRecord::StatementInvalid, /core_memberships_role_allowed/)
   end
 
-  it "rejects a role outside the configured roles" do
+  it "reports an unknown role on the record" do
     membership = build_in(tenant.id, attributes.merge(role: "superuser"))
 
     expect(membership.errors[:role]).to include("is not included in the list")
   end
 
-  it "rejects a status outside active and suspended" do
+  it "reports an unknown status on the record" do
     membership = build_in(tenant.id, attributes.merge(status: "deleted"))
 
     expect(membership.errors[:status]).to include("is not included in the list")

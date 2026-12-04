@@ -9,14 +9,22 @@ module Monova
     class Membership < ApplicationRecord
       include TenantOwned
 
-      # AUTH-05: the roles are configuration in core, not rows a tenant edits.
-      ROLES = %w[owner admin member].freeze
-      STATUSES = %w[active suspended].freeze
+      # AUTH-05, DATA-07: the roles and statuses the table's check
+      # constraints allow, declared as enums whose stored value equals its
+      # API value. The validation makes an unknown value a field error
+      # instead of an exception. The roles are configuration in core, not
+      # rows a tenant edits.
+      enum :role, { owner: "owner", admin: "admin", member: "member" }, validate: true
+      enum :status, { active: "active", suspended: "suspended" }, validate: true
+
+      # The check-constraint spec compares these with the table's constraints.
+      ROLES = roles.keys.freeze
+      STATUSES = statuses.keys.freeze
 
       belongs_to :user
 
-      validates :role, presence: true, inclusion: { in: ROLES }
-      validates :status, presence: true, inclusion: { in: STATUSES }
+      validates :role, presence: true
+      validates :status, presence: true
       # DATA-03, DATA-07: the unique index on tenant_id and user_id decides;
       # the validation names the transaction's tenant so it also holds under
       # a BYPASSRLS role such as monova_migrator.
