@@ -282,7 +282,32 @@ Dir.mktmpdir("monova-lead-guard-worktrees") do |worktrees|
       bash("checkout form 3 blocks a bare operand that git cannot resolve after cd to a literal directory inside the project",
            %(cd #{root} && git checkout test/241-absent-ref), 2),
       bash("checkout form 3 blocks an implementation path after cd to a literal directory inside the project",
-           %(cd #{root}/engines && git checkout core/app/x.rb), 2)
+           %(cd #{root}/engines && git checkout core/app/x.rb), 2),
+      # v0.9.0 run-time target and Unknown-reason input classes (issue #267,
+      # from #242): the writers whose files are not their words, the forms
+      # around them that still pass, and the two Unknown reasons.
+      bash("run-time target: find -exec runs sed on the files it finds",
+           %(find engines -name '*.rb' -exec sed -i 's/a/b/' {} +), 2),
+      bash("run-time target: git apply writes the files its patch names",
+           "git apply /tmp/x.diff", 2),
+      bash("run-time target: git am writes the files its patch names",
+           "git am /tmp/x.mbox", 2),
+      bash("run-time target: patch writes the files its patch names",
+           "patch -p1 < /tmp/x.diff", 2),
+      bash("run-time target: xargs appends the words it reads to a writer",
+           "grep -rl foo engines | xargs sed -i s/a/b/", 2),
+      bash("run-time target: xargs places the words it reads at -I's string",
+           "ls | xargs -I {} sed -i s/a/b/ {}", 2),
+      bash("passes: xargs -I copies to a target that is a word",
+           "ls | xargs -I {} cp {} /tmp/x", 0),
+      bash("passes: xargs feeds a command that is not a writer",
+           "ls | xargs wc -l", 0),
+      bash("passes: xargs -I feeds a shell, which is not a writer",
+           %(find spec/support -type f | xargs -I{} sh -c 'echo {}'), 0),
+      bash("Unknown reason, expansion: sed -i writes a path whose directory holds an expansion",
+           %q(C=/tmp/scratch; sed -i '8d' $C/engines/core/x.yml), 2),
+      bash("Unknown reason, unknown directory: touch writes under a cd to an expansion",
+           %q(cd "$X" && touch engines/core/x.rb), 2)
     ]
 
     cases.each do |test_case|
