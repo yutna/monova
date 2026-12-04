@@ -37,12 +37,13 @@ and the open issues and pull requests. A tick while `implementer.pid`
 names a live process does not count towards that limit. Remove `PAUSED`
 to resume.
 
-On any tick that gets the lock, a process named by a live
-`implementer.pid` that is older than `MONOVA_LOOP_IMPLEMENTER_LIMIT`
-seconds is stopped: `TERM`, then `KILL` after a five-second grace. The
-driver logs `status=implementer_stopped reason=timeout` with the PID and
-age, removes `implementer.pid`, and carries on with its normal tick.
-Under the limit the tick behaves as before.
+On a tick that gets the lock and is not paused, a process named by a
+live `implementer.pid` that is older than
+`MONOVA_LOOP_IMPLEMENTER_LIMIT` seconds is stopped: `TERM`, then `KILL`
+after a five-second grace. The driver logs
+`status=implementer_stopped reason=timeout` with the PID and age, removes
+`implementer.pid`, and carries on with its normal tick. Under the limit
+the tick behaves as before.
 
 ## Logs and state
 
