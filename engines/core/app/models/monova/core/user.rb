@@ -25,17 +25,23 @@ module Monova
 
       has_many :memberships
 
-      # AUTH-07: finds a user by email in any case, with no tenant set.
+      # AUTH-07: finds a user by email in any case, with no tenant set. An
+      # email outside the key's format answers nil.
       def self.find_by_email(email)
-        find_by(email_digest: email_digest(email))
+        digest = email_digest(email)
+        return if digest.nil?
+
+        find_by(email_digest: digest)
       end
 
       # DATA-12: the one place the lookup digest is computed, from the
-      # email as `normalizes` stores it.
+      # email as `normalizes` stores it. A value outside the key's format
+      # answers nil, so the lookup never raises.
       def self.email_digest(email)
-        return if email.blank?
+        key = PresentedKey.read(email)
+        return if key.nil? || key.value.blank?
 
-        OpenSSL::HMAC.hexdigest("SHA256", email_digest_key, EMAIL_NORMALIZATION.call(email))
+        OpenSSL::HMAC.hexdigest("SHA256", email_digest_key, EMAIL_NORMALIZATION.call(key.value))
       end
 
       # DATA-12: development and test set a fixed, non-secret key in

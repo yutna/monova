@@ -30,12 +30,13 @@ module Monova
       # AUTH-04, AUTH-07: finds a machine client by the client ID it presents
       # before any tenant is known. The SECURITY DEFINER function behind it
       # returns only the columns authentication needs, so the lookup needs no
-      # tenant. A value that is not a string, or a client ID that matches no
-      # row, answers nil.
+      # tenant. A value outside the key's format, or a client ID that matches
+      # no row, answers nil.
       def self.find_by_presented_client_id(value)
-        return unless value.is_a?(String)
+        key = PresentedKey.read(value)
+        return unless key
 
-        find_by_sql([ "SELECT * FROM public.core_machine_client_by_client_id(?)", value ]).first
+        find_by_sql([ "SELECT * FROM public.core_machine_client_by_client_id(?)", key.value ]).first
       end
 
       # AUTH-02: returns a new plain secret and keeps the old digest valid
