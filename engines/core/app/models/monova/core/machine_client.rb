@@ -58,10 +58,13 @@ module Monova
         self
       end
 
-      # AUTH-02: the current secret always matches, and the previous one
-      # matches until its expiry. Any other value, including a non-string,
-      # is an answer of false and never an exception.
+      # AUTH-02, AUTH-13: while the client is revoked, neither its current
+      # nor its previous secret matches. Otherwise the current secret always
+      # matches and the previous one matches until its expiry. Any other
+      # value, including a non-string, is an answer of false and never an
+      # exception.
       def secret_matches?(candidate)
+        return false if revoked_at.present?
         return false unless candidate.is_a?(String) && secret_digest.present?
 
         digest = OpaqueToken.digest(candidate)

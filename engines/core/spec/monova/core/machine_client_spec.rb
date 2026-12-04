@@ -42,6 +42,15 @@ RSpec.describe Monova::Core::MachineClient do
     in_tenant(tenant_id) { described_class.connection.select_one(sql) }
   end
 
+  def revoked_client_with_secrets(tenant_id)
+    machine_client = create_in(tenant_id)
+    previous_secret = machine_client.secret
+    in_tenant(tenant_id) { machine_client.rotate_secret!(expires_at: 1.day.from_now) }
+    current_secret = machine_client.secret
+    in_tenant(tenant_id) { machine_client.update!(revoked_at: Time.current) }
+    [ machine_client, current_secret, previous_secret ]
+  end
+
   it "connects as the runtime role" do
     expect(described_class.connection.select_value("SELECT current_user")).to eq("monova_app")
   end
@@ -130,6 +139,23 @@ RSpec.describe Monova::Core::MachineClient do
     in_tenant(tenant.id) { machine_client.rotate_secret! }
 
     expect(machine_client.secret_matches?(first_secret)).to be(false)
+  end
+
+  it "refuses the current and previous secret once the client is revoked",
+    :aggregate_failures do
+    machine_client, current_secret, previous_secret = revoked_client_with_secrets(tenant.id)
+
+    expect(machine_client.secret_matches?(current_secret)).to be(false)
+    expect(machine_client.secret_matches?(previous_secret)).to be(false)
+  end
+
+  it "refuses every secret on a revoked client from the lookup", :aggregate_failures do
+    machine_client, current_secret, previous_secret = revoked_client_with_secrets(tenant.id)
+    looked_up = described_class.find_by_presented_client_id(machine_client.client_id)
+
+    expect(looked_up.revoked_at).to be_present
+    expect(looked_up.secret_matches?(current_secret)).to be(false)
+    expect(looked_up.secret_matches?(previous_secret)).to be(false)
   end
 
   it "refuses a rotation with an expiry later than 7 days" do
