@@ -12,6 +12,15 @@ module Monova
       included do
         attr_readonly :tenant_id
       end
+
+      # AUTH-07, AUTH-12: a pre-tenant lookup returns a partial record marked
+      # read-only. Writes go through the full record reloaded inside the
+      # record's own tenant:
+      #
+      #   looked_up.with_tenant { |token| token.record_use! }
+      def with_tenant
+        Tenancy.with_tenant(tenant_id) { yield self.class.find(id) }
+      end
     end
   end
 end

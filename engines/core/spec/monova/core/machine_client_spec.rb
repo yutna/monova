@@ -157,6 +157,24 @@ RSpec.describe Monova::Core::MachineClient do
     expect(reloaded.owner_membership_id).to be_nil
   end
 
+  it "marks a looked-up machine client read-only" do
+    machine_client = create_in(tenant.id)
+
+    found = described_class.find_by_presented_client_id(machine_client.client_id)
+
+    expect(found).to be_readonly
+  end
+
+  it "writes to a looked-up machine client inside its tenant" do
+    machine_client = create_in(tenant.id)
+    before = stored_row(machine_client, tenant.id)["secret_digest"]
+    looked_up = described_class.find_by_presented_client_id(machine_client.client_id)
+
+    looked_up.with_tenant(&:rotate_secret!)
+
+    expect(stored_row(machine_client, tenant.id)["secret_digest"]).not_to eq(before)
+  end
+
   it "rejects a blank name" do
     machine_client = build_in(tenant.id, attributes.merge(name: ""))
 

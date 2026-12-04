@@ -66,14 +66,15 @@ module Monova
 
       # AUTH-04, AUTH-07: finds a token by the value a client presents,
       # before any tenant is known. The SECURITY DEFINER function behind it
-      # returns only the columns authentication needs, so the lookup needs no
-      # tenant. A value that is not a token, or a digest that matches no row,
-      # answers nil.
+      # returns only the columns authentication needs, so the record is
+      # read-only; reload it inside its tenant with #with_tenant to write.
+      # A value that is not a token, or a digest that matches no row, answers
+      # nil.
       def self.find_by_presented_token(value)
         opaque = OpaqueToken.parse(value)
         return unless opaque
 
-        find_by_sql([ "SELECT * FROM public.core_token_by_digest(?)", opaque.digest ]).first
+        find_by_sql([ "SELECT * FROM public.core_token_by_digest(?)", opaque.digest ]).first&.tap(&:readonly!)
       end
 
       # AUTH-03: a token works only while it is neither revoked nor expired.
@@ -89,11 +90,15 @@ module Monova
 
       # AUTH-03: writes last_used_at only when the previous write is more
       # than a minute old, so a busy client does not write on every request.
+      # A write the database filters out, such as one made outside the
+      # token's tenant, raises instead of reporting success.
       def record_use!
         now = Time.current
         return false if last_used_at && last_used_at > now - LAST_USED_INTERVAL
 
-        update_column(:last_used_at, now)
+        written = update_column(:last_used_at, now)
+        raise ActiveRecord::ReadOnlyRecord, "the token is read-only outside its tenant" unless written
+
         true
       end
 
