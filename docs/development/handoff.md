@@ -186,22 +186,36 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   (Membership's role and status as Rails enums, #309), the gate's
   #286 (the devcontainer CI job runs when `bin/ci` or its steps change,
   #310), #291 (core's Command base class and domain errors, #312),
-  #292 (the 24-hour access token limit, #314) and #293 (revoking a
-  machine client or rotating its secret revokes its tokens, #316).
-- #285 did not patch `membership.rb`. It added one named pattern to
-  core, `TenantOwned.validates_uniqueness_within_tenant`, which reads
-  the tenant from the query's own connection, so it holds under the
-  `BYPASSRLS` migrator role too. Membership is its first user. The next
-  gate checks it with the rest of the Membership history (#307 review).
-- v0.11.0 open: #294 (forbidden scopes on machine clients) is with the
-  implementer (draft #318), its last open issue.
+  #292 (the 24-hour access token limit, #314), #293 (revoking a
+  machine client or rotating its secret revokes its tokens, #316) and
+  #294 (forbidden scopes on machine clients, #318).
+- The first v0.11.0 gate failed on `main` at `756e1a0` (comment on
+  #294), after an earlier attempt used up the five-hour limit and left
+  no report. `bin/ci` and GitHub CI were green and all 15 issues were
+  met. S2-1 is #320 (v0.11.0): a command or `Token#revoke!` called on a
+  record loaded inside a `with_tenant` block that has ended returns
+  success while RLS drops every write. S3-1 is #321 (no milestone):
+  `MachineClient#rotate_secret!` leaves the client's tokens active and
+  rotates a revoked client. Metrics: 13 implementer pull requests,
+  about 195 minutes, 1 change round, 1 defect.
+- The gate's component counts: the redesign rule fired for tenant-owned
+  writes under RLS (an S3 in v0.10.0, an S2 now), so #320 fixes the
+  class at `Command` and the tenant-owned write path, not with one more
+  per-method check like #284's `record_use!`. The next gate checks
+  that. `lead_guard` had its second clean gate, and #285's Membership
+  redesign held, which ends that run: core's
+  `TenantOwned.validates_uniqueness_within_tenant` reads the tenant
+  from the query's own connection, so it holds under the `BYPASSRLS`
+  migrator role too.
+- v0.11.0 open: #320 is with the implementer (draft #322), dispatched
+  with `$STATE/pgshim` on `PATH`. When it merges, the gate runs again.
 - Since #316, core has two commands on `Monova::Core::Command`:
   `RevokeMachineClient` and `RotateMachineClientSecret`. Each revokes
   the client's tokens; a rotation keeps the previous secret for an
-  overlap of at most 7 days. A gate note from the #316 review:
-  `RevokeMachineClient` keeps the first `revoked_at` by reading the
-  in-memory record, as `Token#revoke!` does, so a stale record could
-  overwrite it. No criterion covers it.
+  overlap of at most 7 days. `RevokeMachineClient` keeps the first
+  `revoked_at` by reading the in-memory record, as `Token#revoke!`
+  does, so a concurrent revocation could overwrite it; the gate found
+  no security effect.
 - Since #314, `Token::ACCESS_MAX_LIFETIME` (24 hours) caps an access
   token's life in the model and in the `core_tokens_access_lifetime`
   check constraint; refresh tokens are not capped. An application may
@@ -228,17 +242,25 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.11.0: review #318 when it is marked ready. When every
-   issue is closed, run the gate (protocol §7).
+1. Finish v0.11.0: review #322 when it is marked ready, then run the
+   gate again (protocol §7).
    Every dispatch, fixer rounds included, passes
    `--setenv=PATH="$STATE/pgshim:$PATH"`: the loop prompt's dispatch
    line passes the lead's `PATH`, which lacks the loop's `psql` and
-   `pg_dump` shims (lessons-learned, 2026-12-04, #314). #294 was
+   `pg_dump` shims (lessons-learned, 2026-12-04, #314). #320 was
    dispatched with them.
 2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
-   - #297 (the token string out of `OpaqueToken#pretty_inspect` and
-     `pp`), filed with no milestone for the milestone after v0.11.0;
+   - #297 (the token string out of `OpaqueToken#pretty_inspect`, `pp`,
+     `to_json` and `as_json`) and #321 (the gate's S3-1), filed with no
+     milestone for the milestone after v0.11.0;
+   - the v0.11.0 gate's notes, with no scenario today: `Token.issue`
+     accepts a revoked machine client and a grant can race a
+     revocation, and `PresentedKey` answers nil for an ASCII-8BIT client
+     ID from an HTTP Basic header (both inputs for the token endpoint);
+     `core_machine_client_revoked` has no locale or fragment entry
+     (API-09, with the machine client endpoints); `12_enforcement.md`
+     "Today" omits core's `Command` and the two machine client commands;
    - #263 (PostgreSQL 19). Before it is dispatched, the lead moves the
      host's `monova-postgres` container to 19, with nothing else in
      flight, and records that server change in my-notes (comment on
@@ -261,6 +283,10 @@ owner's GitHub account, a GitHub approval cannot separate them; the
    - DATA-16's wording on seeds, a lead decision (#307 review);
    - a lead issue: the loop prompt's dispatch line puts
      `$STATE/pgshim` on the implementer's `PATH` (#314 lesson);
+   - a lead issue: the loop prompt's gate step (action 5) tells the gate
+     to write each finding and the `bin/ci` result to `$STATE` as it
+     goes, so a run cut short by a limit leaves them behind (the gate
+     lost a run to the five-hour limit in v0.10.0 and v0.11.0);
    - budget: the specification is at 4,492 of its 4,500 lines on
      `333d247`, so every spec issue replaces text instead of adding it.
 
