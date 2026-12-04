@@ -49,7 +49,7 @@ end
 
 group :test do
   # Test: the guard that blocks real HTTP (TS-02, ADR-24).
-  gem "webmock", "3.40.0"
+  gem "webmock", "4.0.0"
   # Test: factories an engine keeps beside its specs (TS-02, TS-03).
   gem "factory_bot_rails", "6.5.1"
 end
