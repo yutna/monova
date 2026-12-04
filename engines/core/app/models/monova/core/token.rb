@@ -23,6 +23,10 @@ module Monova
       REFRESH_LIFETIME = 30.days
       MACHINE_CLIENT_ACCESS_LIFETIME = 1.hour
 
+      # AUTH-03: an application may change the lifetimes above, but no
+      # access token may live longer than this, whoever issues it.
+      ACCESS_MAX_LIFETIME = 24.hours
+
       # AUTH-03: a busy client writes last_used_at at most once a minute.
       LAST_USED_INTERVAL = 1.minute
 
@@ -39,6 +43,7 @@ module Monova
       validates :expires_at, presence: true
       validate :exactly_one_principal
       validate :refresh_belongs_to_a_user
+      validate :access_lifetime_within_cap
       validate :user_token_has_client_and_family
       validate :machine_client_token_has_no_client_details
 
@@ -131,6 +136,20 @@ module Monova
         return if user_id.present?
 
         errors.add(:machine_client_id, "cannot hold a refresh token")
+      end
+
+      # AUTH-03, DATA-07: mirrors the check constraint that an access token's
+      # expiry is at most 24 hours after it was created, for either
+      # principal. A new record has no created_at yet, so it is measured from
+      # now; the stored created_at is never earlier than that.
+      def access_lifetime_within_cap
+        return unless kind == "access"
+        return if expires_at.blank?
+
+        issued_at = created_at || Time.current
+        return if expires_at <= issued_at + ACCESS_MAX_LIFETIME
+
+        errors.add(:expires_at, "cannot be more than 24 hours after it is created")
       end
 
       # AUTH-01, DATA-07: mirrors the check constraint that a user's token

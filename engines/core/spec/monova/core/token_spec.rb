@@ -264,6 +264,59 @@ RSpec.describe Monova::Core::Token do
       .to raise_error(ActiveRecord::StatementInvalid, /core_tokens_machine_client_details/)
   end
 
+  # AUTH-03, DATA-07: no access token lives longer than 24 hours, whoever
+  # issues it. Refresh tokens are not limited by the cap.
+  it "reports a user's access token that lives longer than 24 hours" do
+    token = build_in(tenant.id, invalid_attributes(user_id: user.id,
+      client_app_id: client_app_id, family_id: family_id,
+      expires_at: 24.hours.from_now + 1.second))
+
+    expect(token.errors[:expires_at])
+      .to include("cannot be more than 24 hours after it is created")
+  end
+
+  it "reports a machine client's access token that lives longer than 24 hours" do
+    token = build_in(tenant.id, invalid_attributes(machine_client_id: machine_client.id,
+      expires_at: 24.hours.from_now + 1.second))
+
+    expect(token.errors[:expires_at])
+      .to include("cannot be more than 24 hours after it is created")
+  end
+
+  it "refuses a user's access token longer than 24 hours at the database" do
+    values = invalid_attributes(user_id: user.id, client_app_id: client_app_id,
+      family_id: family_id, expires_at: 24.hours.from_now + 1.second)
+
+    expect { save_invalid_in(tenant.id, values) }
+      .to raise_error(ActiveRecord::StatementInvalid, /core_tokens_access_lifetime/)
+  end
+
+  it "refuses a machine client's access token longer than 24 hours at the database" do
+    values = invalid_attributes(machine_client_id: machine_client.id,
+      expires_at: 24.hours.from_now + 1.second)
+
+    expect { save_invalid_in(tenant.id, values) }
+      .to raise_error(ActiveRecord::StatementInvalid, /core_tokens_access_lifetime/)
+  end
+
+  it "saves an access token at exactly 24 hours", :aggregate_failures do
+    travel_to(Time.zone.parse("2026-12-03 12:00")) do
+      token = issue_in(tenant.id, expires_at: 24.hours.from_now)
+
+      expect(token).to be_persisted
+      expect(token.expires_at).to eq(24.hours.from_now)
+    end
+  end
+
+  it "saves a refresh token with its default 30-day expiry", :aggregate_failures do
+    travel_to(Time.zone.parse("2026-12-03 12:00")) do
+      token = issue_in(tenant.id, kind: "refresh")
+
+      expect(token).to be_persisted
+      expect(token.expires_at).to eq(30.days.from_now)
+    end
+  end
+
   it "reports an unknown kind on the record" do
     token = build_in(tenant.id, invalid_attributes(kind: "session"))
 

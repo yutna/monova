@@ -144,6 +144,7 @@ CREATE TABLE public.core_tokens (
     last_used_at timestamp(6) with time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT core_tokens_access_lifetime CHECK (((kind <> 'access'::text) OR (expires_at <= (created_at + '24:00:00'::interval)))),
     CONSTRAINT core_tokens_exactly_one_principal CHECK ((num_nonnulls(user_id, machine_client_id) = 1)),
     CONSTRAINT core_tokens_kind_allowed CHECK ((kind = ANY (ARRAY['access'::text, 'refresh'::text]))),
     CONSTRAINT core_tokens_machine_client_details CHECK (((machine_client_id IS NULL) OR ((client_app_id IS NULL) AND (family_id IS NULL)))),
@@ -405,6 +406,8 @@ CREATE POLICY tenant_isolation ON public.core_tokens USING ((tenant_id = (NULLIF
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204101000'),
+('20261204100000'),
 ('20261203120000'),
 ('20261203110000'),
 ('20261203100000'),
