@@ -13,27 +13,16 @@ class CreateCoreMemberships < ActiveRecord::Migration[8.1]
       t.text :status, null: false
       t.timestamps
       t.index [ :tenant_id, :user_id ], unique: true
-      t.check_constraint role_expression, name: "core_memberships_role_allowed"
-      t.check_constraint status_expression, name: "core_memberships_status_allowed"
+      # AUTH-05: the values are literals so replaying this migration always
+      # creates the constraints it created then; a spec keeps them equal to
+      # the model's ROLES and STATUSES.
+      t.check_constraint "role IN ('owner', 'admin', 'member')",
+                         name: "core_memberships_role_allowed"
+      t.check_constraint "status IN ('active', 'suspended')",
+                         name: "core_memberships_status_allowed"
       t.foreign_key :core_users, column: :user_id
     end
 
     add_tenant_policy :core_memberships
-  end
-
-  private
-
-  # AUTH-05: the role names live in one place, the model's constant, so the
-  # constraint and the model's validation list the same values.
-  def role_expression
-    "role IN (#{quoted_values(Monova::Core::Membership::ROLES)})"
-  end
-
-  def status_expression
-    "status IN (#{quoted_values(Monova::Core::Membership::STATUSES)})"
-  end
-
-  def quoted_values(values)
-    values.map { |value| connection.quote(value) }.join(", ")
   end
 end

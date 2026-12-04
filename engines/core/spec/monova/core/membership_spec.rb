@@ -95,4 +95,31 @@ RSpec.describe Monova::Core::Membership do
 
     expect(duplicate.errors[:user_id]).to include("has already been taken")
   end
+
+  # AUTH-05, DATA-07: the migration writes its own values, so a change to one
+  # side alone would let the database and the model disagree. Reading the
+  # constraints from the catalog catches the drift on either side.
+  describe "database check constraints" do
+    def constraint_values(name)
+      definition = described_class.connection.select_value(<<~SQL)
+        SELECT pg_get_constraintdef(oid)
+        FROM pg_constraint
+        WHERE conrelid = 'core_memberships'::regclass
+          AND conname = #{described_class.connection.quote(name)}
+      SQL
+
+      expect(definition).not_to be_nil
+      definition.scan(/'([^']+)'/).flatten
+    end
+
+    it "lists the model's roles in the role constraint" do
+      expect(constraint_values("core_memberships_role_allowed"))
+        .to match_array(described_class::ROLES)
+    end
+
+    it "lists the model's statuses in the status constraint" do
+      expect(constraint_values("core_memberships_status_allowed"))
+        .to match_array(described_class::STATUSES)
+    end
+  end
 end
