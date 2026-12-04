@@ -297,3 +297,18 @@ every issue number stayed.
 **Protocol feedback.** Write an entry as its facts, not its story, and
 add to a component's entry for the milestone instead of starting a new
 one.
+
+## 2026-12-04 — v0.11.0 — #302 (`scan_ruby` red on a docs change)
+
+**What happened.** `scan_ruby` failed on a handoff-only pull request:
+brakeman 8.1.1 raised `NoMethodError` (`date` for nil) in
+`Brakeman.ensure_latest` while the runner had DNS and cache timeouts.
+A rerun of the failed jobs passed.
+
+**Root cause.** `bin/brakeman` adds `--ensure-latest` (the Rails
+default), so the scan asks rubygems.org for the newest version. A
+network failure crashes it, and a new brakeman release turns every pull
+request red until the update merges.
+
+**What changed.** Nothing yet. A red `scan_ruby` on a change with no
+Ruby is rerun once before anyone reads it as a defect.
