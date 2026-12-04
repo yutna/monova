@@ -185,16 +185,20 @@ owner's GitHub account, a GitHub approval cannot separate them; the
   #305), #285 (tenant-owned uniqueness redesigned, #307), #258
   (Membership's role and status as Rails enums, #309), the gate's
   #286 (the devcontainer CI job runs when `bin/ci` or its steps change,
-  #310) and #291 (core's Command base class and domain errors, #312).
+  #310), #291 (core's Command base class and domain errors, #312) and
+  #292 (the 24-hour access token limit, #314).
 - #285 did not patch `membership.rb`. It added one named pattern to
   core, `TenantOwned.validates_uniqueness_within_tenant`, which reads
   the tenant from the query's own connection, so it holds under the
   `BYPASSRLS` migrator role too. Membership is its first user. The next
   gate checks it with the rest of the Membership history (#307 review).
-- v0.11.0 open: #292 (the 24-hour access token limit) is with the
-  implementer (draft #314). Not dispatched yet: #293 (revoking a
-  machine client revokes its tokens; its dependency #291 is closed) and
-  #294 (forbidden scopes on machine clients).
+- v0.11.0 open: #293 (revoking a machine client revokes its tokens) is
+  with the implementer (draft #316). Not dispatched yet: #294
+  (forbidden scopes on machine clients).
+- Since #314, `Token::ACCESS_MAX_LIFETIME` (24 hours) caps an access
+  token's life in the model and in the `core_tokens_access_lifetime`
+  check constraint; refresh tokens are not capped. An application may
+  shorten the lifetime, never lengthen it past the cap (AUTH-03).
 - Since #312, core has `Monova::Core::Command` (public `.call` and
   `#call` only; it opens no transaction and sets no tenant, DOM-05)
   and the domain errors, each with a code and an HTTP status (DOM-06).
@@ -217,9 +221,14 @@ owner's GitHub account, a GitHub approval cannot separate them; the
 
 ## Next steps
 
-1. Finish v0.11.0: review #314 when it is marked ready, then dispatch
-   #293 and #294 in order. When every issue is closed, run the gate
-   (protocol §7).
+1. Finish v0.11.0: review #316 when it is marked ready, then dispatch
+   #294. When every issue is closed, run the gate (protocol §7).
+   Every dispatch, fixer rounds included, passes
+   `--setenv=PATH="$STATE/pgshim:$PATH"`: the loop prompt's dispatch
+   line passes the lead's `PATH`, which lacks the loop's `psql` and
+   `pg_dump` shims (lessons-learned, 2026-12-04, #314). #293 runs
+   without them, so the #316 review also checks that the diff adds no
+   shim, leaves `bin/ci` alone and skips no database step.
 2. Plan v0.12.0 (loop action 7, when nothing before it applies) from
    these inputs, and never plan further ahead:
    - #297 (the token string out of `OpaqueToken#pretty_inspect` and
@@ -244,6 +253,8 @@ owner's GitHub account, a GitHub approval cannot separate them; the
      suspension command and leave the member's tokens live. Plan it
      with membership suspension (#309 review);
    - DATA-16's wording on seeds, a lead decision (#307 review);
+   - a lead issue: the loop prompt's dispatch line puts
+     `$STATE/pgshim` on the implementer's `PATH` (#314 lesson);
    - budget: the specification is at 4,492 of its 4,500 lines on
      `333d247`, so every spec issue replaces text instead of adding it.
 
