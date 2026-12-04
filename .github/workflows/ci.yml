@@ -48,12 +48,16 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # OPS-01 pin files, plus the lead_guard hook and its canary. A change
-          # to a pin file or to either of those must prove the container still
-          # works, or a hook that cannot find its parser breaks adopters.
+          # OPS-01 pin files, plus everything bin/ci runs: bin/ci itself, the
+          # step list in config/ci.rb, the bin/ and script/ commands the steps
+          # call, and the npm scripts in package.json. A change to any of them
+          # must prove the container still works, or a step that only fails
+          # there merges green (v0.10.0 gate S3-4). .claude/hooks stays because
+          # lead_guard runs inside the container.
           if git diff --quiet "${BASE_SHA}" "${GITHUB_SHA}" -- \
             mise.toml Gemfile.lock package-lock.json .devcontainer Dockerfile \
-            .github/workflows/ci.yml .claude/hooks script/ci/lead_guard_canary; then
+            .github/workflows/ci.yml .claude/hooks \
+            bin script config/ci.rb package.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
