@@ -39,17 +39,18 @@ decision, never in the pull request that would profit from it.
 ### Today
 
 The template ships the kernel engine `core` and no domain or product
-engine yet. Core holds the base record, the `core_tenants`,
-`core_users` and `core_memberships` tables, the tenancy helper, the
-tenant policy helper with `TenantOwned`, and the opaque token value.
-Its RSpec suite covers them, the health check, the database roles
-(DATA-01), the parameter filter and core's two catalog checks. Packwerk
-enforces the package graph, so ARCH-02, ARCH-04, ARCH-05 and ARCH-06
-are `enforced`, and the ruleset check makes WF-03 `enforced`.
-`strong_migrations` and the migration replay check make DATA-04 and
-DATA-05 `enforced`, and core's catalog specs make DATA-03 and DATA-11
-`kernel`. Every other rule below is `review` today. The tools CI runs
-now are:
+engine yet. Core holds the base record; the `core_tenants`,
+`core_users`, `core_memberships`, `core_machine_clients` and
+`core_tokens` tables; AUTH-07's lookup functions `core_token_by_digest`
+and `core_machine_client_by_client_id`; the tenancy helper, the tenant
+policy helper with `TenantOwned`, and the opaque token value. Its RSpec
+suite covers them, the health check, the database roles (DATA-01), the
+parameter filter and core's two catalog checks. Packwerk enforces the
+package graph, so ARCH-02, ARCH-04, ARCH-05 and ARCH-06 are `enforced`,
+and the ruleset check makes WF-03 `enforced`. `strong_migrations` and
+the migration replay check make DATA-04 and DATA-05 `enforced`, and
+core's catalog specs make DATA-03 and DATA-11 `kernel`. Every other rule
+below is `review` today. The tools CI runs now are:
 
 | Tool | Checks | Canary |
 | --- | --- | --- |

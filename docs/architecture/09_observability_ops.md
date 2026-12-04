@@ -60,8 +60,8 @@ Rails adds no subscriber that writes them anywhere, so core adds one.
   `false` (INT-01), and a spec checks it for every job class.
 - `action_controller.request_completed` carries the duration, the
   database time and the query count. Core adds the operation ID
-  (API-03), the tenant ID and the client app ID to the context, so
-  response times are read per operation against PERF-01.
+  (API-03), the tenant ID and the client app ID or `machine_client_id`
+  to the context, so response times are read per operation against PERF-01.
 - A log spec in core sends a request with a filtered parameter and a
   bearer token and fails when either appears in the output.
 
@@ -72,9 +72,9 @@ Rails adds no subscriber that writes them anywhere, so core adds one.
   makes a UUID; it returns the value in the response header. The
   problem body's `request_id` (API-08) is the same value.
 - Rails clears the event context before and after each request but
-  never fills it. Core's base controller sets `request_id`, `trace_id`,
-  `tenant_id` and the client app ID once the token is verified
-  (AUTH-10).
+  never fills it. Core's base controller sets `request_id`, `trace_id`
+  and, once the token is verified, the token row's `tenant_id` and
+  client app ID or `machine_client_id` (AUTH-10, DATA-08).
 - Core's base job stores the enqueuing request ID with the job and sets
   it, the job ID and the tenant ID in the context when it runs, so a
   job's lines join the request that enqueued it.
