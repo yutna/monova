@@ -27,6 +27,15 @@ module Monova
       USED_TENANTS_LOCK = Mutex.new
 
       class << self
+        # AUTH-09, DATA-07: the tenant the open transaction works for on the
+        # given connection, or nil when it has none. A tenant-owned
+        # validation reads it from the connection that runs its query, so
+        # the query names the tenant itself instead of relying on row-level
+        # security.
+        def current_tenant_id(connection = ActiveRecord::Base.connection)
+          current_setting(connection).presence
+        end
+
         # Opens a transaction, sets the tenant for it, and yields. The block
         # returns its own value. Inside an already-open transaction it opens a
         # savepoint, and it restores the previous setting when its block ends:

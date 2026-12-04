@@ -17,11 +17,10 @@ module Monova
 
       validates :role, presence: true, inclusion: { in: ROLES }
       validates :status, presence: true, inclusion: { in: STATUSES }
-      # DATA-03, DATA-07: tenant_id is nil until the insert fills it from the
-      # transaction, so the check cannot name it. Row-level security already
-      # keeps the query to the current tenant, so it still mirrors the unique
-      # index on tenant_id and user_id.
-      validates :user_id, uniqueness: true
+      # DATA-03, DATA-07: the unique index on tenant_id and user_id decides;
+      # the validation names the transaction's tenant so it also holds under
+      # a BYPASSRLS role such as monova_migrator.
+      validates_uniqueness_within_tenant :user_id
     end
   end
 end
