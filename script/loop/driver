@@ -32,6 +32,15 @@ iso() {
   date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ
 }
 
+# True when the process runs in a transient user unit named monova-impl-*.
+# The dispatch in docs/development/loop_prompt.md starts it that way, so a
+# reused PID from any other unit is not the implementer.
+in_implementer_unit() { # pid
+  local unit
+  unit=$(ps -o uunit= -p "$1" 2>/dev/null | tr -d '[:space:]' || true)
+  [[ "$unit" == monova-impl-* ]]
+}
+
 # Stop an implementer that has run longer than any normal run, with TERM
 # and then KILL after a short grace. The caller clears the pid file.
 stop_implementer() { # pid age
@@ -65,18 +74,29 @@ if [[ -e "$PAUSED" ]]; then
 fi
 
 # A run that outlives any normal implementer run is hung. Stop it before
-# the budget check, so it cannot hold the loop or burn the window.
+# the budget check, so it cannot hold the loop or burn the window. The PID
+# is the implementer only when it is alive and in a monova-impl- unit; any
+# other live PID is stale, so leave it alone and let the tick run.
 implementer_limit=${MONOVA_LOOP_IMPLEMENTER_LIMIT:-3600}
+implementer_pid=""
+implementer_running=0
 if [[ -f "$STATE/implementer.pid" ]]; then
   implementer_pid=$(tr -cd '0-9' <"$STATE/implementer.pid")
-  if [[ -n "$implementer_pid" ]] && kill -0 "$implementer_pid" 2>/dev/null; then
-    implementer_age=$(ps -o etimes= -p "$implementer_pid" 2>/dev/null |
-      tr -cd '0-9' || true)
-    if [[ -n "$implementer_age" ]] &&
-      (( implementer_age > implementer_limit )); then
-      stop_implementer "$implementer_pid" "$implementer_age"
-      rm -f -- "$STATE/implementer.pid"
-    fi
+fi
+if [[ -n "$implementer_pid" ]] && kill -0 "$implementer_pid" 2>/dev/null; then
+  if in_implementer_unit "$implementer_pid"; then
+    implementer_running=1
+  else
+    log "status=implementer_stale pid=$implementer_pid"
+  fi
+fi
+if (( implementer_running )); then
+  implementer_age=$(ps -o etimes= -p "$implementer_pid" 2>/dev/null |
+    tr -cd '0-9' || true)
+  if [[ -n "$implementer_age" ]] &&
+    (( implementer_age > implementer_limit )); then
+    stop_implementer "$implementer_pid" "$implementer_age"
+    rm -f -- "$STATE/implementer.pid"
   fi
 fi
 
@@ -194,7 +214,8 @@ if [[ -f "$STATE/implementer.pid" ]]; then
   implementer_pid=$(tr -cd '0-9' <"$STATE/implementer.pid")
 fi
 
-if [[ -n "$implementer_pid" ]] && kill -0 "$implementer_pid" 2>/dev/null; then
+if [[ -n "$implementer_pid" ]] && kill -0 "$implementer_pid" 2>/dev/null &&
+  in_implementer_unit "$implementer_pid"; then
   log "status=progress_skipped reason=implementer_running pid=$implementer_pid"
 else
   hash=$(progress_hash)

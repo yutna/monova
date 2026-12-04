@@ -6,6 +6,7 @@ set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 DRIVER=$SCRIPT_DIR/driver
 BASE_PATH=$PATH
+REAL_PS=$(command -v ps)
 
 WORK=$(mktemp -d -- "${TMPDIR:-/tmp}/monova-loop-test.XXXXXX")
 trap 'rm -rf -- "$WORK"' EXIT
@@ -115,6 +116,14 @@ expect_dead() { # name pid
   wait "$2" 2>/dev/null || true
 }
 
+expect_alive() { # name pid
+  if kill -0 "$2" 2>/dev/null; then
+    pass "$1"
+  else
+    fail "$1 (pid $2 is gone)"
+  fi
+}
+
 start_detached() { # command...
   (
     "$@" >/dev/null 2>&1 &
@@ -167,7 +176,27 @@ else
 fi
 FAKE_GH
 
-  chmod +x "$CASE/bin/claude" "$CASE/bin/gh"
+  cat >"$CASE/bin/ps" <<'FAKE_PS'
+#!/usr/bin/env bash
+set -euo pipefail
+# Answer the unit lookup from state/units; delegate every other query to
+# the real ps.
+case_dir=$(cd -- "$(dirname -- "$0")/.." && pwd)
+if [[ "${1:-}" == "-o" && "${2:-}" == "uunit=" ]]; then
+  pid=${4:-}
+  unit=""
+  if [[ -f "$case_dir/state/units" ]]; then
+    unit=$(awk -v pid="$pid" \
+      '$1 == pid { $1 = ""; sub(/^ /, ""); print; exit }' \
+      "$case_dir/state/units")
+  fi
+  printf '%s\n' "$unit"
+  exit 0
+fi
+FAKE_PS
+  printf 'exec %q "$@"\n' "$REAL_PS" >>"$CASE/bin/ps"
+
+  chmod +x "$CASE/bin/claude" "$CASE/bin/gh" "$CASE/bin/ps"
 }
 
 new_case() { # name
@@ -197,6 +226,10 @@ write_budget() { # seven_day_utilization five_hour_status
   reset=$(( $(date +%s) + 3600 ))
   printf '{"five_hour":{"utilization":0.14,"resetsAt":%s,"status":"%s"},"seven_day":{"utilization":%s,"resetsAt":%s,"status":"allowed"}}\n' \
     "$reset" "$2" "$1" "$reset" >"$CASE/state/budget.json"
+}
+
+set_unit() { # pid unit
+  printf '%s %s\n' "$1" "$2" >>"$CASE/state/units"
 }
 
 new_case stop
@@ -300,6 +333,7 @@ expect_no_file "a change and two unchanged runs do not pause" \
 
 new_case implementer
 run_driver
+set_unit "$$" "monova-impl-1-1"
 printf '%s\n' "$$" >"$CASE/state/implementer.pid"
 run_driver
 run_driver
@@ -315,6 +349,7 @@ expect_eq "the idle count resumes after the implementer exits" "1" \
 
 new_case implementer-under-limit
 impl=$(start_detached sleep 300)
+set_unit "$impl" "monova-impl-1-1"
 printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
 run_driver
 expect_eq "an implementer under the limit exits 0" 0 "$RC"
@@ -331,6 +366,7 @@ kill -KILL "$impl" 2>/dev/null || true
 
 new_case implementer-over-limit
 impl=$(start_detached sleep 300)
+set_unit "$impl" "monova-impl-1-1"
 printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
 export MONOVA_LOOP_IMPLEMENTER_LIMIT=1
 sleep 3
@@ -348,6 +384,7 @@ expect_log "an implementer over the limit logs the run" "status=ok exit=0"
 
 new_case implementer-kill
 impl=$(start_detached bash -c 'trap "" TERM; exec sleep 300')
+set_unit "$impl" "monova-impl-1-1"
 printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
 export MONOVA_LOOP_IMPLEMENTER_LIMIT=1
 sleep 3
@@ -376,6 +413,47 @@ expect_no_log "a dead implementer pid is not stopped" \
   "status=implementer_stopped"
 expect_file "a dead implementer pid keeps the pid file" \
   "$CASE/state/implementer.pid"
+
+new_case implementer-stale
+impl=$(start_detached sleep 300)
+printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
+export MONOVA_LOOP_IMPLEMENTER_LIMIT=1
+sleep 3
+run_driver
+expect_eq "a stale implementer pid exits 0" 0 "$RC"
+expect_log "a stale implementer pid is logged" \
+  "status=implementer_stale pid=$impl"
+expect_no_log "a stale implementer pid is not stopped" \
+  "status=implementer_stopped"
+expect_no_log "a stale implementer pid is not reported as running" \
+  "reason=implementer_running"
+expect_alive "a stale implementer pid is left alone" "$impl"
+expect_file "a stale implementer pid keeps the pid file" \
+  "$CASE/state/implementer.pid"
+expect_file "a stale implementer pid gets the progress check" \
+  "$CASE/state/progress.hash"
+expect_eq "a stale implementer pid counts the tick" "0" \
+  "$(cat "$CASE/state/idle.count")"
+expect_runs "a stale implementer pid continues the tick" 1
+kill -KILL "$impl" 2>/dev/null || true
+
+new_case implementer-unit-over-limit
+impl=$(start_detached sleep 300)
+set_unit "$impl" "monova-impl-277-1"
+printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
+export MONOVA_LOOP_IMPLEMENTER_LIMIT=1
+sleep 3
+run_driver
+expect_eq "an implementer in a monova-impl- unit exits 0" 0 "$RC"
+expect_log "an implementer in a monova-impl- unit over the limit is stopped" \
+  "status=implementer_stopped reason=timeout pid=$impl age="
+expect_no_log "an implementer in a monova-impl- unit is not stale" \
+  "status=implementer_stale"
+expect_dead "an implementer in a monova-impl- unit over the limit is dead" \
+  "$impl"
+expect_no_file "an implementer in a monova-impl- unit clears the pid file" \
+  "$CASE/state/implementer.pid"
+expect_runs "an implementer in a monova-impl- unit continues the tick" 1
 
 new_case cwd
 export FAKE_CLAUDE_PWD_FILE=$CASE/claude.pwd

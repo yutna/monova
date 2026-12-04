@@ -34,11 +34,18 @@ The next tick exits at once. Remove the file to resume.
 The driver also writes `PAUSED` after three consecutive runs whose
 progress hash equals the previous run's. The hash covers `origin/main`
 and the open issues and pull requests. A tick while `implementer.pid`
-names a live process does not count towards that limit. Remove `PAUSED`
+names the implementer does not count towards that limit. Remove `PAUSED`
 to resume.
 
-On a tick that gets the lock and is not paused, a process named by a
-live `implementer.pid` that is older than
+The driver treats the PID in `implementer.pid` as the implementer only
+when the process is alive and `ps -o uunit= -p <pid>` names a user unit
+that starts with `monova-impl-`, as the dispatch in
+[the protocol](../../docs/development/protocol.md) creates. Any other
+live PID is stale: the driver logs `status=implementer_stale pid=<pid>`,
+leaves the process alone, keeps the file, and counts the tick as it would
+with no pid file.
+
+On a tick that gets the lock and is not paused, an implementer older than
 `MONOVA_LOOP_IMPLEMENTER_LIMIT` seconds is stopped: `TERM`, then `KILL`
 after a five-second grace. The driver logs
 `status=implementer_stopped reason=timeout` with the PID and age, removes
