@@ -96,6 +96,33 @@ expect_runs() { # name count
   expect_eq "$1" "$2" "$(runs)"
 }
 
+expect_dead() { # name pid
+  local i state
+  for (( i = 0; i < 50; i++ )); do
+    state=$(ps -o stat= -p "$2" 2>/dev/null || true)
+    if [[ -z "$state" || "$state" == Z* ]]; then
+      break
+    fi
+    sleep 0.1
+  done
+  state=$(ps -o stat= -p "$2" 2>/dev/null || true)
+  if [[ -n "$state" && "$state" != Z* ]]; then
+    fail "$1 (pid $2 still alive)"
+    kill -KILL "$2" 2>/dev/null || true
+  else
+    pass "$1"
+  fi
+  wait "$2" 2>/dev/null || true
+}
+
+start_detached() { # command...
+  (
+    "$@" >/dev/null 2>&1 &
+    printf '%s\n' "$!" >"$CASE/child.pid"
+  )
+  cat "$CASE/child.pid"
+}
+
 make_repo() {
   local repo=$1 remote=$2
   git init -q --bare --initial-branch=main "$remote"
@@ -152,6 +179,7 @@ new_case() { # name
   export PATH=$CASE/bin:$BASE_PATH
   unset MONOVA_LOOP_TIMEOUT MONOVA_LOOP_IDLE MONOVA_WEEKLY_STOP
   unset MONOVA_LOOP_CLAUDE FAKE_CLAUDE_EXIT FAKE_CLAUDE_SLEEP
+  unset MONOVA_LOOP_IMPLEMENTER_LIMIT
   unset FAKE_CLAUDE_PWD_FILE FAKE_CLAUDE_ARGS_FILE FAKE_ISSUES FAKE_PRS
   make_repo "$CASE/repo" "$CASE/remote.git"
   make_fakes
@@ -284,6 +312,70 @@ rm -f -- "$CASE/state/implementer.pid"
 run_driver
 expect_eq "the idle count resumes after the implementer exits" "1" \
   "$(cat "$CASE/state/idle.count")"
+
+new_case implementer-under-limit
+impl=$(start_detached sleep 300)
+printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
+run_driver
+expect_eq "an implementer under the limit exits 0" 0 "$RC"
+expect_runs "an implementer under the limit starts a run as today" 1
+expect_no_file "an implementer under the limit skips the progress check" \
+  "$CASE/state/progress.hash"
+expect_log "an implementer under the limit is skipped as today" \
+  "reason=implementer_running pid=$impl"
+expect_no_log "an implementer under the limit is not stopped" \
+  "status=implementer_stopped"
+expect_file "an implementer under the limit keeps the pid file" \
+  "$CASE/state/implementer.pid"
+kill -KILL "$impl" 2>/dev/null || true
+
+new_case implementer-over-limit
+impl=$(start_detached sleep 300)
+printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
+export MONOVA_LOOP_IMPLEMENTER_LIMIT=1
+sleep 3
+run_driver
+expect_eq "an implementer over the limit exits 0" 0 "$RC"
+expect_log "an implementer over the limit logs the stop" \
+  "status=implementer_stopped reason=timeout pid=$impl age="
+expect_no_log "an implementer over the limit is not skipped" \
+  "reason=implementer_running"
+expect_no_file "an implementer over the limit clears the pid file" \
+  "$CASE/state/implementer.pid"
+expect_dead "an implementer over the limit is stopped" "$impl"
+expect_runs "an implementer over the limit continues the tick" 1
+expect_log "an implementer over the limit logs the run" "status=ok exit=0"
+
+new_case implementer-kill
+impl=$(start_detached bash -c 'trap "" TERM; exec sleep 300')
+printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
+export MONOVA_LOOP_IMPLEMENTER_LIMIT=1
+sleep 3
+run_driver
+expect_eq "an implementer that ignores TERM exits 0" 0 "$RC"
+expect_log "an implementer that ignores TERM logs the stop" \
+  "status=implementer_stopped reason=timeout pid=$impl age="
+expect_dead "an implementer that ignores TERM is killed" "$impl"
+expect_no_file "an implementer that ignores TERM clears the pid file" \
+  "$CASE/state/implementer.pid"
+
+new_case implementer-dead
+impl=$(start_detached sleep 300)
+kill -KILL "$impl" 2>/dev/null || true
+for (( i = 0; i < 50; i++ )); do
+  kill -0 "$impl" 2>/dev/null || break
+  sleep 0.1
+done
+printf '%s\n' "$impl" >"$CASE/state/implementer.pid"
+run_driver
+expect_eq "a dead implementer pid exits 0" 0 "$RC"
+expect_runs "a dead implementer pid starts one run" 1
+expect_no_log "a dead implementer pid is not reported as running" \
+  "reason=implementer_running"
+expect_no_log "a dead implementer pid is not stopped" \
+  "status=implementer_stopped"
+expect_file "a dead implementer pid keeps the pid file" \
+  "$CASE/state/implementer.pid"
 
 new_case cwd
 export FAKE_CLAUDE_PWD_FILE=$CASE/claude.pwd

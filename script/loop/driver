@@ -32,6 +32,21 @@ iso() {
   date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ
 }
 
+# Stop an implementer that has run longer than any normal run, with TERM
+# and then KILL after a short grace. The caller clears the pid file.
+stop_implementer() { # pid age
+  local pid=$1 age=$2 waited
+  log "status=implementer_stopped reason=timeout pid=$pid age=${age}s"
+  kill -TERM "$pid" 2>/dev/null || true
+  for (( waited = 0; waited < 5; waited++ )); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1 9>&-
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -KILL "$pid" 2>/dev/null || true
+  fi
+}
+
 if [[ -e "$STOP" ]]; then
   exit 0
 fi
@@ -47,6 +62,22 @@ fi
 if [[ -e "$PAUSED" ]]; then
   log "status=skip reason=paused"
   exit 0
+fi
+
+# A run that outlives any normal implementer run is hung. Stop it before
+# the budget check, so it cannot hold the loop or burn the window.
+implementer_limit=${MONOVA_LOOP_IMPLEMENTER_LIMIT:-3600}
+if [[ -f "$STATE/implementer.pid" ]]; then
+  implementer_pid=$(tr -cd '0-9' <"$STATE/implementer.pid")
+  if [[ -n "$implementer_pid" ]] && kill -0 "$implementer_pid" 2>/dev/null; then
+    implementer_age=$(ps -o etimes= -p "$implementer_pid" 2>/dev/null |
+      tr -cd '0-9' || true)
+    if [[ -n "$implementer_age" ]] &&
+      (( implementer_age > implementer_limit )); then
+      stop_implementer "$implementer_pid" "$implementer_age"
+      rm -f -- "$STATE/implementer.pid"
+    fi
+  fi
 fi
 
 now=$(date +%s)

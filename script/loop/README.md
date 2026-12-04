@@ -37,6 +37,14 @@ and the open issues and pull requests. A tick while `implementer.pid`
 names a live process does not count towards that limit. Remove `PAUSED`
 to resume.
 
+On a tick that gets the lock and is not paused, a process named by a
+live `implementer.pid` that is older than
+`MONOVA_LOOP_IMPLEMENTER_LIMIT` seconds is stopped: `TERM`, then `KILL`
+after a five-second grace. The driver logs
+`status=implementer_stopped reason=timeout` with the PID and age, removes
+`implementer.pid`, and carries on with its normal tick. Under the limit
+the tick behaves as before.
+
 ## Logs and state
 
 The state directory is
@@ -64,6 +72,7 @@ the reset time, so a quiet log is a sign the timer is not firing.
 | `MONOVA_LOOP_TIMEOUT` | `10800` | run timeout in seconds |
 | `MONOVA_WEEKLY_STOP` | `0.95` | weekly utilization to stop at |
 | `MONOVA_LOOP_IDLE` | `3` | idle runs before `PAUSED` |
+| `MONOVA_LOOP_IMPLEMENTER_LIMIT` | `3600` | stop it after this many seconds |
 | `MONOVA_LOOP_REPO` | this checkout | repository to run in |
 
 A run that times out or exits nonzero is logged as `status=timeout` or
