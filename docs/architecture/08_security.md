@@ -69,9 +69,9 @@ discipline even though the counters are not tenant data.
 
 | Limit | Key | Default |
 | --- | --- | --- |
-| Every request, before authentication | Client IP digest | 1,000 per minute |
-| Every authenticated request | Tenant ID and client app ID | 600 per minute |
-| Every authenticated request | Tenant ID | 3,000 per minute |
+| IP, before authentication | Client IP digest | 1,000 per minute |
+| Client | Tenant ID and client app ID or `machine_client_id` | 600 per minute |
+| Tenant | Tenant ID | 3,000 per minute |
 
 - The health check (OPS-05) is the only route outside core's base
   controller; it touches no database and has no limit.

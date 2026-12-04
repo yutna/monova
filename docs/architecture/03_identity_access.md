@@ -78,9 +78,9 @@ server and does not claim to conform to one.
 - Core generates a machine client's client ID and secret in AUTH-01's
   format, with the prefixes `acme_mc_` and `acme_cs_`. The client ID is
   public. The secret is stored only as its digest, made with the same
-  key as a token's. Rotating the secret keeps the previous digest valid
-  until an expiry the rotation sets, at most 7 days; a secret that may
-  have leaked keeps none (SEC-07).
+  key as a token's. After a rotation the previous secret still gets new
+  tokens until an expiry the rotation sets, at most 7 days; a secret
+  that may have leaked keeps none (SEC-07).
 - A user who belongs to several tenants names one at sign-in and gets a
   token for that tenant only. Switching tenant means a new token.
 - Every failed grant answers the same `401` `unauthenticated`, whether
@@ -103,11 +103,11 @@ server and does not claim to conform to one.
   whole family, because one of the two holders is an attacker.
 - `DELETE /v1/auth/tokens/current` revokes the presented token, and its
   family for a user. Changing a password, removing a membership,
-  suspending a tenant and rotating a machine client's secret revoke
-  every token they cover.
-- Revocation sets `revoked_at` and takes effect on the next request.
-  Expired and revoked rows are deleted by a recurring job after 30
-  days.
+  suspending a tenant, revoking a machine client and every rotation of
+  its secret, with or without an overlap, revoke every token they cover.
+- Revocation sets `revoked_at` once, keeping the first time, and takes
+  effect on the next request. Expired and revoked rows are deleted by a
+  recurring job after 30 days.
 - `last_used_at` is written at most once a minute per token, so a busy
   client does not turn every read into a write.
 
@@ -296,9 +296,13 @@ in three layers:
 - A machine client belongs to one tenant, has a name, a secret, its
   scopes, and the membership that created it as its owner. Removing that
   membership does not delete the client; a tenant administrator
-  reassigns or revokes it.
-- A machine client gets only the scopes its task needs, and never the
-  scopes that manage tokens, memberships or other machine clients.
+  reassigns or revokes it. Revoking it sets `revoked_at` and revokes its
+  tokens in one unit of work (AUTH-03); after that its secrets match nothing.
+- A machine client gets only the scopes its task needs. It and its
+  tokens never hold `core:tokens:read`, `core:tokens:write`,
+  `core:memberships:read`, `core:memberships:write`,
+  `core:machine_clients:read` or `core:machine_clients:write`; check
+  constraints on both tables refuse them (DATA-07).
 - Policies treat a machine client as its own principal type. A rule
   that should apply to machine clients says so; the base policy denies
   them by default.
