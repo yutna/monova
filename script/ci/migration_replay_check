@@ -4,7 +4,9 @@
 # DATA-04: db/structure.sql is committed and is the schema CI loads, so
 # replaying every migration from an empty database must produce that file
 # exactly. A migration that changes the schema without regenerating the file
-# is drift and fails the check.
+# is drift and fails the check. The replay needs pg_dump at the pinned major
+# version: a missing or wrong client is reported as DATA-04 before the replay,
+# never as a migration that did not run.
 # DATA-05: strong_migrations checks every committed migration while they run,
 # and every migration must roll back. A migration that strong_migrations
 # rejects, or a down that fails, fails the check.
@@ -25,11 +27,13 @@ RAILS = File.join(ROOT, "bin", "rails")
 GEMFILE = File.join(ROOT, "Gemfile")
 STRUCTURE = File.join(ROOT, "db", "structure.sql")
 FIXTURES = File.join(__dir__, "fixtures", "migration_replay")
+DEV_POSTGRES = File.join(ROOT, "script", "dev", "postgres")
 
 UNSAFE = "REPLAY_UNSAFE"
 ZERO = "REPLAY_ZERO"
 UP_ERROR = "REPLAY_UP_ERROR"
 DUMP_ERROR = "REPLAY_DUMP_ERROR"
+PG_DUMP_ERROR = "REPLAY_PG_DUMP_ERROR"
 DOWN_ERROR = "REPLAY_DOWN_ERROR"
 DOWN_LEFT = "REPLAY_DOWN_LEFT"
 STATE_ERROR = "REPLAY_STATE_ERROR"
@@ -44,6 +48,53 @@ class ScratchDatabaseError < StandardError; end
 def fail_rule(rule, message)
   warn "migration_replay_check: #{rule}: #{message}"
   exit 1
+end
+
+# OPS-01 keeps the Dev Container, the CI service, the dev script and the Kamal
+# accessory on one PostgreSQL image, so the dev script carries the pinned
+# major version the client must match. postgres_image_check proves that pin.
+def pinned_pg_dump_major
+  @pinned_pg_dump_major ||= begin
+    image = File.readlines(DEV_POSTGRES).find { |line| line.match?(/\A\s*IMAGE=/) }
+    major = image && image[/postgres:(\d+)/, 1]
+    fail_rule(RULE_SCHEMA, "cannot read the pinned PostgreSQL image from script/dev/postgres") unless major
+
+    major.to_i
+  end
+end
+
+def reported_pg_dump_version(output)
+  output[/Dumped by pg_dump version\s*([0-9][0-9.]*)/, 1] ||
+    output[/pg_dump version:\s*([0-9][0-9.]*)/, 1] ||
+    output[/pg_dump \(PostgreSQL\)\s*([0-9][0-9.]*)/, 1]
+end
+
+def pg_dump_major(version)
+  version.split(".").first.to_i
+end
+
+# A pg_dump of the wrong major version is reported before the replay, with the
+# pinned one to install, so it cannot look like a migration that did not run.
+# A wrapper can fail to answer --version; the first dump then confirms it.
+def verify_pg_dump!
+  pinned = pinned_pg_dump_major
+  output, = Open3.capture2e("pg_dump", "--version")
+rescue Errno::ENOENT
+  fail_rule(RULE_SCHEMA, "pg_dump was not found on PATH (found none); needs major #{pinned}")
+rescue SystemCallError => error
+  fail_rule(RULE_SCHEMA, "pg_dump could not run: #{error.message}")
+else
+  version = reported_pg_dump_version(output)
+  return false if version.nil?
+
+  if pg_dump_major(version) != pinned
+    fail_rule(
+      RULE_SCHEMA,
+      "pg_dump is version #{version}; found major #{pg_dump_major(version)}, needs major #{pinned}"
+    )
+  end
+
+  true
 end
 
 def runner_env(database)
@@ -117,10 +168,33 @@ def dump_state(path)
     "--exclude-table=ar_internal_metadata",
     "--file", path, db_config.database
   )
+rescue Errno::ENOENT
+  warn "#{PG_DUMP_ERROR}=pg_dump was not found on PATH"
+  exit 1
+rescue SystemCallError => error
+  warn "#{PG_DUMP_ERROR}=pg_dump could not run: #{error.message}"
+  exit 1
+else
   return if status.success?
 
   detail = output.lines.map(&:strip).reject(&:empty?).last || "pg_dump failed"
-  warn "#{STATE_ERROR}=#{detail}"
+  warn "#{PG_DUMP_ERROR}=#{detail}"
+  exit 1
+end
+
+# A wrapper that cannot answer --version (for example because it puts -U
+# first) still names its version at the top of every dump, so the first dump
+# confirms it before any migration runs.
+def verify_pg_dump_version!(path)
+  version = reported_pg_dump_version(File.read(path))
+  pinned = pinned_pg_dump_major
+  unless version
+    warn "#{PG_DUMP_ERROR}=pg_dump named no version in its dump"
+    exit 1
+  end
+  return if pg_dump_major(version) == pinned
+
+  warn "#{PG_DUMP_ERROR}=pg_dump is version #{version}; needs major #{pinned}"
   exit 1
 end
 
@@ -163,7 +237,9 @@ def replay_up
     "#{migrations.map { |migration| "#{migration.version}\t#{migration.name}" }.join("\n")}\n"
   )
 
-  dump_state(File.join(states, "state-0.sql"))
+  state_zero = File.join(states, "state-0.sql")
+  dump_state(state_zero)
+  verify_pg_dump_version!(state_zero) if ENV["MIGRATION_REPLAY_VERIFY_PG_DUMP"] == "1"
 
   migrations.each_with_index do |migration, index|
     begin
@@ -305,6 +381,8 @@ def rollback_difference(states)
 end
 
 def replay(migrations: nil, structure: STRUCTURE)
+  version_known = verify_pg_dump!
+
   Dir.mktmpdir("migration-replay") do |directory|
     dump = File.join(directory, "structure.sql")
     states = File.join(directory, "states")
@@ -312,6 +390,7 @@ def replay(migrations: nil, structure: STRUCTURE)
 
     with_scratch_database("check") do |env|
       env = env.merge("MIGRATION_REPLAY_OUT" => dump, STATE_DIR => states)
+      env["MIGRATION_REPLAY_VERIFY_PG_DUMP"] = version_known ? "0" : "1"
       env["MIGRATION_REPLAY_PATHS"] = migrations.join(File::PATH_SEPARATOR) if migrations
 
       up_output, up_status = run_runner(env, "--replay-up")
@@ -340,6 +419,14 @@ def replay(migrations: nil, structure: STRUCTURE)
             rule: RULE_MIGRATION,
             message: "the schema could not be dumped before a migration: " \
                      "#{marker_line(up_output, STATE_ERROR)}"
+          )
+        end
+
+        if up_output.include?("#{PG_DUMP_ERROR}=")
+          next Result.new(
+            ok: false,
+            rule: RULE_SCHEMA,
+            message: "pg_dump could not dump the schema: #{marker_line(up_output, PG_DUMP_ERROR)}"
           )
         end
 
@@ -387,6 +474,15 @@ def replay(migrations: nil, structure: STRUCTURE)
             rule: RULE_MIGRATION,
             message: "the schema could not be dumped after a rollback: " \
                      "#{marker_line(down_output, STATE_ERROR)}"
+          )
+        end
+
+        if down_output.include?("#{PG_DUMP_ERROR}=")
+          next Result.new(
+            ok: false,
+            rule: RULE_SCHEMA,
+            message: "pg_dump could not dump the schema after a rollback: " \
+                     "#{marker_line(down_output, PG_DUMP_ERROR)}"
           )
         end
 
