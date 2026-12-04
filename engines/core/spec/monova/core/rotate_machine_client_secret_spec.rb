@@ -55,6 +55,12 @@ RSpec.describe Monova::Core::RotateMachineClientSecret do
     end
   end
 
+  def rotate_outside_tenant(client)
+    described_class.call(
+      principal: user, tenant: tenant, machine_client: client, previous_secret_expires_at: nil
+    )
+  end
+
   def stored_client
     in_tenant(tenant.id) { Monova::Core::MachineClient.find(machine_client.id) }
   end
@@ -130,5 +136,19 @@ RSpec.describe Monova::Core::RotateMachineClientSecret do
     expect(stored_client.secret_digest).to eq(before_digest)
     expect(stored_client.revoked_at).to be_nil
     expect(stored_token(tokens[:client]).revoked_at).to be_nil
+  end
+
+  it "fails outside its tenant and leaves the secret and its tokens unchanged",
+    :aggregate_failures do
+    expect_rotate_outside_tenant_to_fail
+  end
+
+  def expect_rotate_outside_tenant_to_fail
+    client = in_tenant(tenant.id) { Monova::Core::MachineClient.find(machine_client.id) }
+    before_digest = stored_client.secret_digest
+
+    expect { rotate_outside_tenant(client) }.to raise_error(Monova::Core::Tenancy::NoTenant)
+    expect(stored_client.secret_digest).to eq(before_digest)
+    expect(stored_token(tokens[:client])).to be_active
   end
 end

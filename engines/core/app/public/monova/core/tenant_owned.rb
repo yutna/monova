@@ -37,6 +37,30 @@ module Monova
       def with_tenant
         Tenancy.with_tenant(tenant_id) { yield self.class.find(id) }
       end
+
+      private
+
+      # DATA-03, AUTH-09: every update and destroy of a tenant-owned record
+      # reaches the database through these two methods. Row-level security
+      # filters out a write outside the record's tenant, so the database
+      # applies it to no row; raising here keeps the caller from reporting
+      # success for a write that did not happen. The check is on the write's
+      # result, so a write the database applies under any role still
+      # succeeds. `update_column` and `update_columns` use the class-level
+      # update and bypass `_update_row`, so they are not covered.
+      def _update_row(attribute_names, attempted_action = "update")
+        check_tenant_owned_write(super)
+      end
+
+      def destroy_row
+        check_tenant_owned_write(super)
+      end
+
+      def check_tenant_owned_write(affected_rows)
+        return affected_rows unless affected_rows.zero?
+
+        raise ActiveRecord::ReadOnlyRecord, "the record is read-only outside its tenant"
+      end
     end
   end
 end

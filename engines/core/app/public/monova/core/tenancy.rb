@@ -13,6 +13,9 @@ module Monova
       # Raised when the open transaction already works for another tenant.
       class TenantConflict < StandardError; end
 
+      # Raised when a command runs with no tenant set on its connection.
+      class NoTenant < StandardError; end
+
       SETTING = "app.tenant_id"
 
       UUID_FORMAT = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
