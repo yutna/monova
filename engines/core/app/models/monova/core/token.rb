@@ -46,6 +46,7 @@ module Monova
       validate :access_lifetime_within_cap
       validate :user_token_has_client_and_family
       validate :machine_client_token_has_no_client_details
+      validate :machine_client_scopes_hold_no_forbidden_scope
 
       # AUTH-01, AUTH-03: issues a token for one principal. The record holds
       # the digest, and the plain token appears once on #plain_token.
@@ -168,6 +169,17 @@ module Monova
 
         errors.add(:client_app_id, "must be blank for a machine client") if client_app_id.present?
         errors.add(:family_id, "must be blank for a machine client") if family_id.present?
+      end
+
+      # AUTH-13, DATA-07: mirrors the check constraint that a machine
+      # client's token holds none of the scopes that manage tokens,
+      # memberships or machine clients. A user's token is not limited by it.
+      def machine_client_scopes_hold_no_forbidden_scope
+        return if machine_client_id.blank?
+
+        (Array(scopes) & MachineClient::FORBIDDEN_SCOPES).each do |scope|
+          errors.add(:scopes, "cannot include #{scope}")
+        end
       end
     end
   end

@@ -349,4 +349,46 @@ RSpec.describe Monova::Core::Token do
 
     expect(token.errors[:client_app_id]).to include("must be blank for a machine client")
   end
+
+  # AUTH-13, DATA-07: a machine client's token never holds a scope that
+  # manages tokens, memberships or machine clients. A user's token is not
+  # limited by it.
+  %w[
+    core:tokens:read
+    core:tokens:write
+    core:memberships:read
+    core:memberships:write
+    core:machine_clients:read
+    core:machine_clients:write
+  ].each do |scope|
+    it "reports the #{scope} scope on a machine client's token" do
+      token = build_in(tenant.id, invalid_attributes(machine_client_id: machine_client.id,
+        scopes: [ scope ]))
+
+      expect(token.errors[:scopes]).to include("cannot include #{scope}")
+    end
+
+    it "refuses the #{scope} scope on a machine client's token at the database" do
+      values = invalid_attributes(machine_client_id: machine_client.id, scopes: [ scope ])
+
+      expect { save_invalid_in(tenant.id, values) }
+        .to raise_error(ActiveRecord::StatementInvalid,
+          /core_tokens_machine_client_forbidden_scopes/)
+    end
+  end
+
+  it "saves a machine client's token with an allowed scope", :aggregate_failures do
+    token = issue_for_machine_client_in(tenant.id, scopes: [ "billing:invoices:read" ])
+
+    expect(token).to be_persisted
+    expect(token.scopes).to eq([ "billing:invoices:read" ])
+  end
+
+  it "saves a user's token with a scope that only a machine client is refused",
+    :aggregate_failures do
+    token = issue_in(tenant.id, scopes: [ "core:tokens:read" ])
+
+    expect(token).to be_persisted
+    expect(token.scopes).to eq([ "core:tokens:read" ])
+  end
 end
