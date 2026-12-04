@@ -285,7 +285,7 @@ RSpec.describe Monova::Core::Token do
 
   it "refuses a user's access token longer than 24 hours at the database" do
     values = invalid_attributes(user_id: user.id, client_app_id: client_app_id,
-      family_id: family_id, expires_at: 25.hours.from_now)
+      family_id: family_id, expires_at: 24.hours.from_now + 1.second)
 
     expect { save_invalid_in(tenant.id, values) }
       .to raise_error(ActiveRecord::StatementInvalid, /core_tokens_access_lifetime/)
@@ -293,7 +293,7 @@ RSpec.describe Monova::Core::Token do
 
   it "refuses a machine client's access token longer than 24 hours at the database" do
     values = invalid_attributes(machine_client_id: machine_client.id,
-      expires_at: 25.hours.from_now)
+      expires_at: 24.hours.from_now + 1.second)
 
     expect { save_invalid_in(tenant.id, values) }
       .to raise_error(ActiveRecord::StatementInvalid, /core_tokens_access_lifetime/)
