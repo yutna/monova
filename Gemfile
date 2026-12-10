@@ -15,7 +15,7 @@ gem "solid_cable", "4.1.0"
 
 # Migrations: reject an operation that blocks reads or writes while the old
 # code still serves requests (DATA-05).
-gem "strong_migrations", "2.8.0"
+gem "strong_migrations", "3.0.0"
 
 # Passwords: has_secure_password hashes and checks a user's password with
 # bcrypt (AUTH-02).
