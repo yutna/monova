@@ -2,13 +2,13 @@ source "https://rubygems.org"
 
 # Framework and server: Rails, the web server in front of it, and boot support.
 gem "rails", "8.1.4.1"
-gem "puma", "8.1.3"
-gem "thruster", "0.1.28", require: false
-gem "bootsnap", "1.26.2", require: false
+gem "puma", "8.2.0"
+gem "thruster", "0.1.29", require: false
+gem "bootsnap", "1.27.0", require: false
 gem "tzinfo-data", "1.2026.6", platforms: %i[ windows jruby ]
 
 # Data: the database, and the database-backed cache, job and Action Cable stores.
-gem "pg", "1.7.0"
+gem "pg", "1.7.1"
 gem "solid_cache", "1.0.10"
 gem "solid_queue", "1.7.2"
 gem "solid_cable", "4.1.0"
@@ -34,7 +34,7 @@ end
 group :development, :test do
   # Development and test: the debugger, the security scans, the style linter
   # and the spec runner (TS-02).
-  gem "debug", "1.11.1", platforms: %i[ mri windows ], require: "debug/prelude"
+  gem "debug", "1.11.2", platforms: %i[ mri windows ], require: "debug/prelude"
   gem "brakeman", "8.1.1", require: false
   gem "bundler-audit", "0.9.3", require: false
   gem "rubocop-rails-omakase", "1.1.0", require: false
@@ -43,7 +43,7 @@ group :development, :test do
   gem "rspec-rails", "8.1.0"
 
   # Architecture: check the declared engine graph (ARCH-04, ARCH-06).
-  gem "packwerk", "3.3.1", require: false
+  gem "packwerk", "3.4.0", require: false
   gem "packwerk-extensions", "0.4.0", require: false
 end
 
