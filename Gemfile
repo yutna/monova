@@ -34,7 +34,7 @@ end
 group :development, :test do
   # Development and test: the debugger, the security scans, the style linter
   # and the spec runner (TS-02).
-  gem "debug", "1.11.1", platforms: %i[ mri windows ], require: "debug/prelude"
+  gem "debug", "1.11.2", platforms: %i[ mri windows ], require: "debug/prelude"
   gem "brakeman", "8.1.1", require: false
   gem "bundler-audit", "0.9.3", require: false
   gem "rubocop-rails-omakase", "1.1.0", require: false
